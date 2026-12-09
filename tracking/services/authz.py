@@ -132,6 +132,11 @@ def can_ver_torre(user: User) -> bool:
     return RoleDefinition.permission_map(profile.rol)["can_ver_torre"]
 
 
+def can_completar_datos_erp(user: User) -> bool:
+    """Puede lanzar desde la Torre el completado de sucursal/deposito/nota de venta desde el ERP (mismo permiso que la Torre: Jefe)."""
+    return can_ver_torre(user)
+
+
 def can_revertir_recepcion(user: User) -> bool:
     """Solo jefatura: recepcion fisica + revision de evidencias (Jefe). Deposito no puede revertir."""
     if not user.is_authenticated:

@@ -258,6 +258,7 @@ Servicio de autenticacion/autorizacion de usuario interno.
 - `can_recepcion_fisica(...)`: permiso para marcar recepcion fisica (flag `can_recepcion_fisica`; superusuario siempre).
 - `can_ver_control_conformados(...)`: puede ver la bandeja Control de conformados (recepcion fisica o auditoria de remitos).
 - `can_ver_torre(...)`: permiso para la Torre de control (flag `can_ver_torre`; superusuario siempre).
+- `can_completar_datos_erp(...)`: permiso del boton "Completar datos del ERP" de la Torre; mismo criterio que `can_ver_torre` (Jefe y superusuario).
 - `can_revertir_recepcion(...)`: solo jefatura (`can_recepcion_fisica` y `can_review_evidence`) o superusuario.
 - `can_ver_conformado_digital(...)`: solo lectura de la evidencia (`descargar_evidencia`): auditoria o recepcion fisica.
 - `can_close_hoja(...)`: permiso para cierre operativo de hoja.
@@ -439,8 +440,8 @@ Reglas y operaciones del Control de conformados (fisico vs digital). Reglas pura
 
 Completa datos vacios de hojas ya importadas consultando el ERP (usado por el comando `completar_datos_erp`). Solo rellena `HojaRuta.sucursal`, `HojaRuta.deposito` y `Remito.nota_venta`; no pisa valores, no cambia estados, no crea/borra remitos ni toca recepcion/evidencias. Una transaccion por hoja, consultas al ERP fuera de ella.
 
-- `hojas_a_completar(empresa, numero)`: hojas con sucursal/deposito vacios o algun remito sin NV (incluye anuladas y cerradas).
-- `completar_empresa(empresa, dry_run, limit, numero, pausa, resultado)`: recorre las hojas, consulta `buscar_hoja_por_numero` via `consultar_erp`, completa y audita (evento `importacion`); acumula en `ResultadoCompletar`. Corta si el ERP no esta disponible o falla la configuracion.
+- `hojas_a_completar(empresa, numero, desde_pk)`: hojas con sucursal/deposito vacios o algun remito sin NV (incluye anuladas y cerradas). Con `desde_pk` (lotes de la web) devuelve solo pk mayores, ordenadas por pk, para que un lote no repita hojas que el ERP tampoco tiene completas.
+- `completar_empresa(empresa, dry_run, limit, numero, pausa, desde_pk, resultado)`: recorre las hojas, consulta `buscar_hoja_por_numero` via `consultar_erp`, completa y audita (evento `importacion`); acumula en `ResultadoCompletar`. Corta si el ERP no esta disponible o falla la configuracion.
 - `empresas_a_procesar(slug)`: la empresa pedida o todas las activas con `erp_identifier`.
 - `_calcular_cambios(...)`, `_aplicar(...)`: calculo de cambios (remito por `remito_uid`, si no por numero) y escritura atomica.
 
@@ -460,7 +461,8 @@ Exportacion a Excel de remitos del Control de conformados (openpyxl, mismos esti
 Torre de control: indicadores calculados con agregaciones en base de datos (Count/Avg con filter) sobre `remitos_de_control(para_agregar=True)`.
 
 - `filtros_torre_desde_querydict(data, hoy)`: normaliza desde/hasta (default ultimos 60 dias), sucursal, transporte y fisico.
-- `calcular_torre(empresa, filtros, hoy)`: devuelve `kpis`, `meses`, `sucursales`, `por_tipo` (propio vs terceros) y `por_transporte` (tipo, empresa solo para terceros, chofer, vehiculo); % fisico y % digital validado por separado.
+- `calcular_torre(empresa, filtros, hoy)`: devuelve `kpis`, `meses`, `sucursales`, `sucursales_agrupadas` (por sucursal con totales y sus depositos; "Sin dato" al final), `por_tipo` (propio vs terceros) y `por_transporte` (tipo, empresa solo para terceros, chofer, vehiculo); % fisico y % digital validado por separado.
+- `_agrupar_sucursales(filas)`: agrupa sucursal+deposito por sucursal (demora del grupo ponderada por remitos).
 - `remitos_torre(empresa, filtros, hoy)`: queryset de detalle para exportar con los mismos filtros.
 - `_base`, `_metricas`, `_completar`, `_pct`, `_dias`: anotaciones (digital validado, dias transcurridos), agregados comunes y formato.
 
@@ -470,6 +472,7 @@ Vistas delgadas de Control de conformados (rutas bajo `/panel/control/`).
 
 - `control_conformados(...)`: bandeja paginada con filtros; visible con `can_ver_control_conformados`.
 - `control_exportar_excel(...)`: exporta la bandeja con los mismos filtros (permiso de la bandeja, empresa activa).
+- `control_torre_completar_erp(...)`: POST que completa sucursal/deposito/nota de venta desde el ERP en lotes de `LOTE_COMPLETAR_ERP` (40) hojas, con cursor en sesion por empresa; reutiliza `completar_empresa`; informa con `messages` y maneja ERP caido sin 500.
 - `control_torre(...)` / `control_torre_exportar(...)`: Torre de control y su exportacion; exigen `can_ver_torre` (via `_empresa_para_torre`).
 - `_recibir_desde_erp(...)`: si el remito no esta cargado, aplica el limite de frecuencia por usuario y llama a `recibir_remito_desde_erp`; devuelve el resultado o el mensaje amigable.
 - `control_recepcion(...)`: pantalla del operador (pistola/manual/QR con camara); interpreta el codigo reutilizando `_extract_remito_oid_from_qr` y `_format_manual_remito` de `views.py`.
@@ -561,6 +564,7 @@ Define endpoints iniciales del modulo tracking.
 - `panel/auditoria/remitos/<id>/`: detalle del remito con linea de tiempo y evidencias historicas.
 - `panel/control/`: bandeja Control de conformados (`views_control.control_conformados`).
 - `panel/control/recepcion/`: pantalla de recepcion fisica (`views_control.control_recepcion`).
+- `panel/control/torre/completar-erp/`: POST del boton "Completar datos del ERP" (`views_control.control_torre_completar_erp`).
 - `panel/control/remitos/<id>/recibir/` y `.../revertir/`: POST de marcar recibido / revertir (solo jefatura).
 - `panel/empresas/<empresa_slug>/hojas/<oid>/cerrar/`: confirmacion de cierre de hoja con identidad empresa + oid.
 - `panel/hojas/<oid>/cerrar/`: cierre legado de hoja; se conserva por compatibilidad y usa scope de empresas autorizadas.
@@ -751,7 +755,11 @@ Parcial con el badge de alerta (SIN CONFORMAR / CONSULTAR / En plazo).
 
 ## templates/tracking/control_torre.html
 
-Torre de control (Bootstrap, mobile-first): filtros, KPIs, alertas, propio vs terceros, volumen por mes con barras `progress`, tablas por sucursal/deposito y por transporte. `@media print` minimo y boton `window.print()`.
+Torre de control (Bootstrap estandar, mobile-first, cards y `table table-hover` dentro de `table-responsive`): filtros en card, aviso + boton "Completar datos del ERP" (solo con permiso y datos pendientes), KPIs en cards, propio vs terceros, volumen por mes con `progress`, sucursales con subfilas por deposito ("Sin dato" como badge) y desempeno por transporte con badges de tipo. `@media print` minimo y boton `window.print()`.
+
+## tracking/tests/test_torre_completar_erp.py
+
+Tests del boton web de completar datos desde el ERP (permiso, solo POST, lote y cursor sin repetir, ERP caido sin 500, boton solo con permiso/pendientes) y de `_agrupar_sucursales`.
 
 ## tracking/tests/test_control_conformados.py
 

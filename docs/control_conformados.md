@@ -28,6 +28,7 @@ Seguimiento de si cada remito volvio conformado. Todos los remitos existen desde
 | Ver la bandeja (`/panel/control/`) | `can_recepcion_fisica` o `can_audit_remitos` / `can_review_evidence` |
 | Ver el conformado digital (solo lectura) | auditoria o `can_recepcion_fisica`; no habilita validar ni auditar |
 | Ver la Torre de control (`/panel/control/torre/`) y exportarla | `RoleDefinition.can_ver_torre` (solo Jefe por defecto, migracion `0016`) o superusuario |
+| Completar sucursal/deposito/nota de venta desde el ERP (boton en la Torre) | `can_completar_datos_erp` = `can_ver_torre` |
 | Exportar la bandeja a Excel (`/panel/control/exportar/`) | igual que ver la bandeja |
 | Revertir una recepcion | solo Jefe (`can_recepcion_fisica` + `can_review_evidence`) o superusuario; motivo obligatorio |
 
@@ -97,6 +98,7 @@ python manage.py completar_datos_erp --numero ER0010017635
 - Completa SOLO campos vacios; nunca pisa valores, cambia el estado de la hoja (puede estar cerrada/anulada), crea o borra remitos, ni toca recepcion fisica o evidencias. Remito emparejado por `remito_uid` (OidRemitoFiscal) y, si no, por numero.
 - Hojas inexistentes en el ERP o con numero que no cumple `ER` + digitos se saltean y se listan al final. Si el ERP no esta disponible o falta la API key, corta con un mensaje claro; lo ya procesado queda guardado (una transaccion por hoja). Un error en una hoja no frena las demas.
 - Idempotente. Cada hoja modificada deja un `EventoTrazabilidad` de tipo importacion: "Datos completados desde el ERP (comando): sucursal, depósito, N notas de venta".
+- **Desde la web (Torre de control)**: si hay hojas con datos pendientes, la Torre muestra un aviso con el boton **Completar datos del ERP**. Requiere `can_ver_torre` (Jefe y superusuario; funcion `can_completar_datos_erp`). Procesa hasta 40 hojas por click (para no pasar el timeout del servidor) sobre la empresa activa, reutiliza `completar_empresa` (mismas reglas: solo rellena vacios y deja `EventoTrazabilidad`) y avisa cuantas completo, cuantas salteo o fallaron y cuantas faltan; se vuelve a presionar hasta terminar (el cursor se guarda en la sesion y no repite hojas que el ERP tampoco tiene completas). Si el ERP no responde o falta `API_KEY_GRIBA`, muestra el motivo sin error 500 y lo ya procesado queda guardado.
 - Local: con `API_KEY_GRIBA` en el entorno, correr primero `--dry-run`. Railway: `railway run python manage.py completar_datos_erp --dry-run` y luego sin `--dry-run` (o desde la shell del servicio). Es una tarea manual: NO se agrega al arranque (Procfile).
 
 ## Fuera de alcance de esta version

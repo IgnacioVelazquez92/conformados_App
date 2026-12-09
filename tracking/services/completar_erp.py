@@ -39,14 +39,21 @@ class ResultadoCompletar:
     saltadas_formato: list[str] = field(default_factory=list)
     errores: list[str] = field(default_factory=list)  # "ER...: mensaje"
     cortado: str = ""  # mensaje si el ERP dejo de estar disponible
+    ultimo_pk: int = 0  # pk de la ultima hoja procesada (cursor para completar por lotes desde la web)
 
 
-def hojas_a_completar(empresa: Empresa, numero: str = "") -> QuerySet[HojaRuta]:
-    """Hojas de la empresa con sucursal/deposito vacios o algun remito sin nota de venta (incluye anuladas)."""
+def hojas_a_completar(empresa: Empresa, numero: str = "", desde_pk: int | None = None) -> QuerySet[HojaRuta]:
+    """Hojas de la empresa con sucursal/deposito vacios o algun remito sin nota de venta (incluye anuladas).
+
+    Con `desde_pk` (modo lotes de la web) solo devuelve hojas con pk mayor, ordenadas por pk: asi un lote no vuelve a
+    procesar hojas que el ERP tampoco tiene completas.
+    """
     remito_sin_nv = Remito.objects.filter(hoja_ruta=OuterRef("pk"), nota_venta="")
     qs = HojaRuta.objects.filter(empresa=empresa).filter(Q(sucursal="") | Q(deposito="") | Exists(remito_sin_nv))
     if numero:
         qs = qs.filter(nro_entrega__iexact=numero)
+    if desde_pk is not None:
+        return qs.filter(pk__gt=desde_pk).order_by("pk")
     return qs.order_by("fecha", "pk")
 
 
@@ -105,6 +112,7 @@ def completar_empresa(
     limit: int | None = None,
     numero: str = "",
     pausa: float = 0.1,
+    desde_pk: int | None = None,
     resultado: ResultadoCompletar | None = None,
 ) -> ResultadoCompletar:
     """Procesa las hojas de una empresa. Levanta ErpImportError si falta el tenant de la empresa.
@@ -113,12 +121,13 @@ def completar_empresa(
     """
     resultado = resultado or ResultadoCompletar(dry_run=dry_run)
     tenant = resolver_tenant(empresa)
-    qs = hojas_a_completar(empresa, numero)
+    qs = hojas_a_completar(empresa, numero, desde_pk)
     if limit:
         qs = qs[:limit]
 
     for hoja in list(qs):
         resultado.procesadas += 1
+        resultado.ultimo_pk = hoja.pk
         try:
             nro = normalizar_numero_hoja(hoja.nro_entrega)
         except ErpApiQueryError:

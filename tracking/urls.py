@@ -21,6 +21,7 @@ urlpatterns = [
     path("panel/control/", views_control.control_conformados, name="panel-control-conformados"),
     path("panel/control/exportar/", views_control.control_exportar_excel, name="panel-control-exportar"),
     path("panel/control/torre/", views_control.control_torre, name="panel-control-torre"),
+    path("panel/control/torre/completar-erp/", views_control.control_torre_completar_erp, name="panel-control-torre-completar-erp"),
     path("panel/control/torre/exportar/", views_control.control_torre_exportar, name="panel-control-torre-exportar"),
     path("panel/control/recepcion/", views_control.control_recepcion, name="panel-control-recepcion"),
     path("panel/control/remitos/<int:remito_id>/recibir/", views_control.control_recepcion_marcar, name="panel-control-recibir"),
