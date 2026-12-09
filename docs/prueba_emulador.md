@@ -11,7 +11,7 @@ Compila debug, inicia demo y emulador visible, instala APK, copia una foto y abr
 ## Recorrido
 
 1. Buscar remito `00009-00028315` (precargado) o `00009-00028316` (importacion desde ERP simulado).
-2. Tocar Elegir foto y seleccionar `conformado-demo.jpg` en Imagenes/Pictures. Esta marcada DEMO / SIN VALIDEZ.
+2. Tocar Escanear conformado y capturar el documento de prueba (el emulador necesita Google Play Services; la galeria ya no esta permitida). Debe estar marcado DEMO / SIN VALIDEZ.
 3. Confirmar legibilidad y enviar. Abrir Mis envios para ver Pendiente de revision.
 4. Abrir [panel local](http://127.0.0.1:8020/demo/), actualizar la pagina y validar, observar o rechazar indicando motivo.
 5. Actualizar Mis envios para ver el resultado. Activar avisos permite probar notificacion local/vibracion. La camara virtual del emulador no reemplaza la prueba posterior en telefono fisico.

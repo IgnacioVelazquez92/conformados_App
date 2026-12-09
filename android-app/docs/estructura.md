@@ -17,13 +17,13 @@ Punto de entrada nativo y contratos de captura/permisos.
 - `MainActivity.onCreate(...)`: inicia Compose y acceso desde aviso.
 - `onNewIntent(...)`: abre Mis envios al tocar otro aviso.
 - `onStart / onStop(...)`: habilitan y pausan consulta en primer plano.
-- `Content(...)`: coordina scanner documental (principal), foto, galeria y permisos a demanda. Si el escaner ML Kit no esta disponible, avisa (`AppViewModel.scannerUnavailable`) y cae en camara simple; camara simple y galeria piden `enhance=true`.
+- `Content(...)`: coordina el escaner documental ML Kit (unica via de captura, sin galeria: `setGalleryImportAllowed(false)`) y el permiso de camara, que se pide solo para el lector QR. Si el escaner no esta disponible, registra `Log.e` y avisa con `AppViewModel.scannerUnavailable` sin caer en camara simple.
 
 ### android-app/app/src/main/java/com/conformados/app/core/IdentityStore.kt
 
 Configuracion e identidad distintas por servidor.
 
-- `IdentityStore(...)`: conserva servidor, empresa y credencial cifrada.
+- `IdentityStore(...)`: conserva servidor y credencial cifrada.
 - `key(...)`: obtiene o genera AES-GCM en Android Keystore.
 - `credentials(...)`: persiste UUID/secreto antes del registro y descifra al reutilizar.
 - `normalizeServer(...)`: acepta dominio HTTPS sin rutas o credenciales; exclusivamente en debug admite `http://127.0.0.1:8020/` para demo local.
@@ -33,8 +33,8 @@ Configuracion e identidad distintas por servidor.
 
 Contrato Retrofit/JSON de la API propia.
 
-- `AppApi(...)`: registro, empresas, resolver remito/hoja, evidencia, intento y envios paginados.
-- `EmpresaDto / HojaDto / RemitoDto / EnvioDto(...)`: representaciones de datos del servidor.
+- `AppApi(...)`: registro, resolver remito/hoja (sin empresa), evidencia, intento y envios paginados.
+- `HojaDto / RemitoDto / EnvioDto(...)`: representaciones de datos del servidor.
 - `PageDto(...)`: pagina de resultados.
 - `RegistroRequest / RegistroResponse(...)`: alta idempotente de instalacion.
 - `ResolverRequest / ResolverResponse / HojaResponse(...)`: entrada y resultado de resolucion/importacion.
@@ -60,7 +60,7 @@ Persistencia temporal offline del dispositivo.
 
 Coordina red, fotos temporales, cola y estados.
 
-- `AppRepository.connect(...)`: registra instalacion y carga empresas.
+- `AppRepository.connect(...)`: registra la instalacion en el servidor (ya no carga empresas).
 - `resolver(...)`: consulta remito u hoja al backend.
 - `prepareImage(...)`: prepara JPEG reducido para vista previa.
 
@@ -93,15 +93,15 @@ Estado y coordinacion de flujos.
 - `AppViewModel(...)`: coordina pantallas y consulta cada 30 segundos solo en primer plano.
 - `observeQueue(...)`: observa envios del servidor seleccionado.
 - `operation(...)`: controla progreso, cancelacion y errores.
-- `connect / empresa(...)`: conectan y conservan seleccion.
+- `connect(...)`: registra la instalacion y abre el inicio; la busqueda es solo por OID/codigo, sin seleccionar empresa.
 - `navigate / clearMessage / dismissChoices / scan(...)`: navegacion y mensajes.
 - `resolve / open(...)`: resuelven documentos y abren detalle real.
 - `image(...)`: prepara previsualizacion.
-- `captureError / permissionDenied(...)`: ofrecen recuperacion con manual, galeria o Ajustes; negar la camara en captura mantiene el detalle.
+- `scannerUnavailable / permissionDenied()`: avisan que el escaner no esta disponible o ofrecen recuperacion con manual o Ajustes si se niega la camara del QR.
 - `submit(...)`: encola carga confirmada y vuelve al inicio.
 - `retry / reopen(...)`: reenvio y nueva captura.
 - `refresh / refreshNow(...)`: consultan estados conservando la vista local si falla la red.
-- `normalizeCode(...)`: extrae datos de links de hoja sin abrirlos; exige empresa/canal validos.
+- `normalizeCode(...)`: extrae datos de links de hoja sin abrirlos; exige canal valido (`*-logistica` o `*-cliente`).
 
 ### android-app/app/src/main/java/com/conformados/app/feature/escaneo/QrScanner.kt
 
@@ -111,7 +111,7 @@ Lectura nativa de QR.
 
 ### android-app/app/src/main/java/com/conformados/app/feature/captura/ImageProcessor.kt
 
-- `ImageProcessor.prepare(uri, enhance)`: lee orientacion EXIF, reduce a lado largo 2800px y JPEG calidad 90; si supera 8 MB baja calidad (hasta 70) y luego escala antes de fallar. Con `enhance=true` (camara simple/galeria) aplica auto-contraste por histograma; la salida del escaner ML Kit no se mejora de nuevo. La vista previa usa exactamente el archivo que se enviara.
+- `ImageProcessor.prepare(uri)`: lee orientacion EXIF, reduce a lado largo 2800px y JPEG calidad 90; si supera 8 MB baja calidad (hasta 70) y luego escala antes de fallar. La salida del escaner ML Kit (recortada, enderezada y mejorada) no se procesa de nuevo. La vista previa usa exactamente el archivo que se enviara.
 - `autoContrast(...)`: estira niveles (percentiles 1-99 de luminancia) con ColorMatrix, sin librerias nuevas.
 
 ### android-app/app/src/main/java/com/conformados/app/ui/AppScreen.kt
@@ -162,7 +162,7 @@ Tokens y tema nativo.
 
 ### android-app/app/src/main/AndroidManifest.xml
 
-Registra Application, Activity de inicio y FileProvider limitado a capturas. Permisos de red, camara, avisos y vibracion. HTTP y backups deshabilitados.
+Registra Application y Activity de inicio (ya no hay FileProvider: no se capturan fotos fuera del escaner). Permisos de red, camara, avisos y vibracion. HTTP y backups deshabilitados.
 
 ### android-app/app/src/main/res/values/strings.xml
 
@@ -171,10 +171,6 @@ Textos rioplatenses, motivos de no entrega y etiquetas de accesibilidad.
 ### android-app/app/src/main/res/values/styles.xml
 
 Tema Android sin ActionBar nativa; Compose administra cabecera e insets, evitando doble titulo y barras superpuestas.
-
-### android-app/app/src/main/res/xml/file_paths.xml
-
-Limita FileProvider a capturas privadas temporales.
 
 ### android-app/app/src/main/res/xml/data_extraction_rules.xml
 
@@ -222,5 +218,12 @@ Guia de arranque, verificacion y ruta SDK local. Excluye caches, APKs, credencia
 - `ui/theme/AppTheme.kt`: paleta de marca azul/teal clara y oscura, formas redondeadas, tipografia con jerarquia y `StatusColors` semanticos.
 - `ui/CommonComponents.kt`: `StatusChip`/`StatusTone` (estado con color + icono + texto); `PreviewImage` presenta el documento como hoja con borde y sombra.
 - `ui/AppScreen.kt`: TopAppBar con colores de marca e IconButtons (volver/ajustes); NavigationBar con iconos Home/List; boton Escanear remito con icono.
-- `ui/DetailScreen.kt`: tarjeta de remito, boton principal `Escanear conformado` (recorta, endereza y mejora), camara simple/galeria secundarias, advertencia de legibilidad en tarjeta, envio fijo con icono.
+- `ui/DetailScreen.kt`: tarjeta de remito, boton principal `Escanear conformado` (recorta, endereza y mejora), unico camino de captura, vista previa con advertencia de legibilidad y `Volver a escanear` antes de confirmar, envio fijo con icono.
 - `ui/HistoryScreen.kt`: `statusTone/statusIcon/statusLabel` y chips por estado. `ui/HomeScreen.kt`, `ui/SetupScreen.kt`: tarjetas y bienvenida renovadas.
+
+### Logo e icono (versiones 0.2.0+)
+
+- `res/drawable/ic_logo.xml` y `ic_logo_foreground.xml`: logo vectorial (hoja con tilde de conformado, azul `#0B3C6F` y teal `#00A896`).
+- `res/mipmap-anydpi-v26/ic_launcher(_round).xml`: icono adaptativo; `res/mipmap-anydpi/` es el respaldo API 24-25 con el logo completo.
+- `LogoMark(size)` en `ui/CommonComponents.kt`: dibuja el logo en Setup y en la cabecera de Inicio.
+- Web: `static/img/logo-conformados.svg` se usa en el navbar y favicon de `templates/base.html` y en `templates/mobile_api/descargar_app.html`.

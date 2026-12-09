@@ -42,7 +42,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppScreen(model: AppViewModel, onScan: (Boolean) -> Unit, onDocument: () -> Unit, onSimplePhoto: () -> Unit, onGallery: () -> Unit, onNotifications: () -> Unit) {
+fun AppScreen(model: AppViewModel, onScan: (Boolean) -> Unit, onDocument: () -> Unit, onNotifications: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val envios by model.envios.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -65,7 +65,7 @@ fun AppScreen(model: AppViewModel, onScan: (Boolean) -> Unit, onDocument: () -> 
         bottomBar = {
             if (state.screen != Screen.QR && state.screen != Screen.DETAIL) Column {
                 if (state.screen == Screen.HOME) Surface(tonalElevation = AppSpace.tiny) {
-                    Button(onClick = { onScan(false) }, enabled = !state.busy && state.empresa.isNotEmpty(),
+                    Button(onClick = { onScan(false) }, enabled = !state.busy,
                         modifier = Modifier.fillMaxWidth().padding(AppSpace.medium).heightIn(min = 56.dp)) {
                         Icon(Icons.Default.Search, contentDescription = null, Modifier.size(22.dp))
                         Spacer(Modifier.width(AppSpace.small))
@@ -87,7 +87,7 @@ fun AppScreen(model: AppViewModel, onScan: (Boolean) -> Unit, onDocument: () -> 
             when (state.screen) {
                 Screen.SETUP -> SetupScreen(state, model::connect)
                 Screen.HOME -> HomeScreen(state, envios, model, onScan)
-                Screen.DETAIL -> DetailScreen(state, model, onDocument, onSimplePhoto, onGallery)
+                Screen.DETAIL -> DetailScreen(state, model, onDocument)
                 Screen.HISTORY -> HistoryScreen(envios, state.refreshError, model, onNotifications)
                 Screen.QR -> QrScanner(onCode = { model.resolve(it, state.scanHoja) }, onManual = { model.navigate(Screen.HOME) })
             }
@@ -99,7 +99,9 @@ fun AppScreen(model: AppViewModel, onScan: (Boolean) -> Unit, onDocument: () -> 
         text = {
             Column {
                 Text(stringResource(R.string.multiple_routes))
-                state.choices.forEach { choice -> TextButton(onClick = { model.resolve(state.codigo, hojaOid = choice.oid) }) { Text(choice.numero) } }
+                state.choices.forEach { choice -> TextButton(onClick = { model.resolve(state.codigo, hoja = state.scanHoja, hojaOid = choice.oid) }) {
+                    Text(if (choice.empresa.isNotEmpty()) "${choice.numero} · ${choice.empresa}" else choice.numero)
+                } }
             }
         }, confirmButton = {}, dismissButton = { TextButton(onClick = model::dismissChoices) { Text(stringResource(R.string.cancel)) } },
     )

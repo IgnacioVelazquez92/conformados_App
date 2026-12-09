@@ -31,14 +31,14 @@ class ApiFactory(private val identity: IdentityStore, private val transport: OkH
     }
 }
 
-data class HojaChoice(val oid: String, val numero: String)
+data class HojaChoice(val oid: String, val numero: String, val empresa: String = "")
 class AppFailure(val userMessage: String, val status: Int = 0, val choices: List<HojaChoice> = emptyList()) : Exception(userMessage)
 
 fun Throwable.asAppFailure(): AppFailure {
     if (this is AppFailure) return this
     if (this is HttpException) {
         val body = runCatching { JsonParser.parseString(response()?.errorBody()?.string() ?: "{}").asJsonObject }.getOrNull()
-        val choices = runCatching { body?.getAsJsonArray("hojas")?.map { HojaChoice(it.asJsonObject["oid"].asString, it.asJsonObject["numero"].asString) } ?: emptyList() }.getOrDefault(emptyList())
+        val choices = runCatching { body?.getAsJsonArray("hojas")?.map { HojaChoice(it.asJsonObject["oid"].asString, it.asJsonObject["numero"].asString, it.asJsonObject["empresa_nombre"]?.takeIf { n -> !n.isJsonNull }?.asString.orEmpty()) } ?: emptyList() }.getOrDefault(emptyList())
         val message = runCatching { body?.get("detail")?.asString }.getOrNull()
         val fallback = when (code()) {
             401 -> "No se pudo autenticar esta instalacion. Revisa la configuracion."

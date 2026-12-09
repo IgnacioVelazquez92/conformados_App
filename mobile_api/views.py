@@ -12,7 +12,7 @@ from tracking.models import Empresa
 from .authentication import DeviceAuthentication, DevicePermission, DeviceThrottle, IpThrottle, RegistrationThrottle, UploadThrottle, UploadIpThrottle, secreto_hash
 from .models import DispositivoApp, EnvioApp
 from .presentation import envio_json, hoja_json, remito_json
-from .resolution import Conflicto, empresa_activa, registrar_apertura, resolver_hoja, resolver_remito
+from .resolution import Conflicto, empresa_activa, registrar_apertura, resolver_hoja, resolver_hoja_global, resolver_remito, resolver_remito_global
 from .serializers import CargaSerializer, RegistroSerializer, ResolverSerializer
 from .uploads import cargar
 
@@ -53,7 +53,10 @@ class ResolverRemitoView(AppView):
         serializer = ResolverSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        remito, origen = resolver_remito(empresa=empresa_activa(data["empresa"]), codigo=data["codigo"], hoja_oid=data.get("hoja_oid"))
+        if data.get("empresa"):
+            remito, origen = resolver_remito(empresa=empresa_activa(data["empresa"]), codigo=data["codigo"], hoja_oid=data.get("hoja_oid"))
+        else:
+            remito, origen = resolver_remito_global(codigo=data["codigo"], hoja_oid=data.get("hoja_oid"))
         registrar_apertura(remito.hoja_ruta, request.auth, remito)
         return Response({"remito": remito_json(remito), "origen": origen})
 
@@ -63,7 +66,10 @@ class ResolverHojaView(AppView):
         serializer = ResolverSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        hoja = resolver_hoja(empresa=empresa_activa(data["empresa"]), codigo=data["codigo"])
+        if data.get("empresa"):
+            hoja = resolver_hoja(empresa=empresa_activa(data["empresa"]), codigo=data["codigo"])
+        else:
+            hoja = resolver_hoja_global(codigo=data["codigo"], hoja_oid=data.get("hoja_oid"))
         registrar_apertura(hoja, request.auth)
         return Response({"hoja": hoja_json(hoja), "remitos": [remito_json(r) for r in hoja.remitos.select_related("empresa", "hoja_ruta").order_by("numero")]})
 

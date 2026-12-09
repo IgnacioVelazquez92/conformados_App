@@ -191,3 +191,45 @@ class AppApiTests(TestCase):
         response = self.client.post(BASE + "hojas/resolver/", {"empresa": self.empresa.slug, "codigo": str(self.hoja.oid)}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["remitos"][0]["id"], self.remito.pk)
+
+    def resolver_sin_empresa(self, **datos):
+        return self.client.post(BASE + "remitos/resolver/", datos, format="json")
+
+    @patch("mobile_api.resolution.buscar_hojas_por_remito")
+    def test_sin_empresa_resuelve_local_y_queda_ligado_a_su_empresa(self, consultar):
+        response = self.resolver_sin_empresa(codigo=R1)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["remito"]["empresa"], self.empresa.slug)
+        consultar.assert_not_called()
+        self.assertEqual(self.carga().status_code, 201)
+
+    def test_sin_empresa_varias_coincidencias_pide_elegir_con_empresa(self):
+        hoja = HojaRuta.objects.create(empresa=self.otra, oid=uuid.uuid4(), nro_entrega="ER0099999999", fecha="2026-12-08", estado="abierta")
+        Remito.objects.create(empresa=self.otra, hoja_ruta=hoja, remito_uid=R1, numero=self.remito.numero, cliente="Otro", direccion="Calle")
+        response = self.resolver_sin_empresa(codigo=R1)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual({h["empresa"] for h in response.data["hojas"]}, {self.empresa.slug, self.otra.slug})
+        self.assertTrue(all(h["empresa_nombre"] for h in response.data["hojas"]))
+        elegido = self.resolver_sin_empresa(codigo=R1, hoja_oid=str(hoja.oid))
+        self.assertEqual(elegido.data["remito"]["empresa"], self.otra.slug)
+
+    @patch("mobile_api.resolution.buscar_hojas_por_remito", return_value=[])
+    def test_sin_empresa_inexistente_es_404(self, consultar):
+        self.assertEqual(self.resolver_sin_empresa(codigo=str(uuid.uuid4())).status_code, 404)
+
+    @patch("mobile_api.resolution.buscar_hojas_por_remito", side_effect=ErpApiUnavailableError())
+    def test_sin_empresa_con_erp_caido_es_503(self, consultar):
+        self.assertEqual(self.resolver_sin_empresa(codigo=str(uuid.uuid4())).status_code, 503)
+
+    def test_hoja_sin_empresa_por_oid(self):
+        response = self.client.post(BASE + "hojas/resolver/", {"codigo": str(self.hoja.oid)}, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["remitos"][0]["id"], self.remito.pk)
+
+    def test_hoja_sin_empresa_numero_repetido_pide_elegir(self):
+        HojaRuta.objects.create(empresa=self.otra, oid=uuid.uuid4(), nro_entrega=self.hoja.nro_entrega, fecha="2026-12-08", estado="abierta")
+        response = self.client.post(BASE + "hojas/resolver/", {"codigo": self.hoja.nro_entrega}, format="json")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(len(response.data["hojas"]), 2)
+        elegida = self.client.post(BASE + "hojas/resolver/", {"codigo": self.hoja.nro_entrega, "hoja_oid": str(self.hoja.oid)}, format="json")
+        self.assertEqual(elegida.status_code, 200)

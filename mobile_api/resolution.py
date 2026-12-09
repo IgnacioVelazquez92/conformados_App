@@ -69,7 +69,8 @@ def _consultar_hoja(empresa, numero):
         raise ValidationError(str(exc)) from exc
 
 
-def resolver_remito(*, empresa, codigo, hoja_oid=None):
+def _clave_remito(codigo):
+    """Devuelve (uid, numero) normalizados y validados para buscar un remito."""
     codigo = codigo.strip()
     try:
         uid = str(uuid.UUID(codigo))
@@ -84,6 +85,11 @@ def resolver_remito(*, empresa, codigo, hoja_oid=None):
         normalizar_clave_remito(oid=uid, numero=numero)
     except ErpApiQueryError as exc:
         raise ValidationError(str(exc)) from exc
+    return uid, numero
+
+
+def resolver_remito(*, empresa, codigo, hoja_oid=None):
+    uid, numero = _clave_remito(codigo)
     locales = Remito.objects.select_related("hoja_ruta", "empresa").filter(empresa=empresa)
     locales = locales.filter(remito_uid__iexact=uid) if uid else locales.filter(numero=numero)
     if hoja_oid:
@@ -149,3 +155,96 @@ def registrar_apertura(hoja, dispositivo, remito=None):
         tipo=EventoTrazabilidad.Tipo.APERTURA_LINK, canal="logistica",
         detalle=f"Consulta desde app Android; dispositivo {dispositivo.install_id}.",
     )
+
+
+def _opcion(empresa, hoja_oid, hoja_numero):
+    return {"oid": str(hoja_oid), "numero": hoja_numero, "empresa": empresa.slug, "empresa_nombre": empresa.name}
+
+
+def _unica_o_conflicto(opciones, hoja_oid, mensaje):
+    """Una sola coincidencia resuelve; varias piden elegir; ninguna es 404."""
+    if hoja_oid:
+        opciones = [o for o in opciones if o["oid"].lower() == str(hoja_oid).lower()]
+    if not opciones:
+        return None
+    if len(opciones) > 1:
+        raise Conflicto({"detail": mensaje, "hojas": opciones})
+    return opciones[0]
+
+
+def resolver_remito_global(*, codigo, hoja_oid=None):
+    """Busca el remito en todas las empresas activas; la empresa sale del documento hallado."""
+    uid, numero = _clave_remito(codigo)
+    empresas = list(Empresa.objects.filter(active=True).order_by("name"))
+    locales = Remito.objects.select_related("hoja_ruta", "empresa").filter(empresa__in=empresas)
+    locales = locales.filter(remito_uid__iexact=uid) if uid else locales.filter(numero=numero)
+    opciones = {(r.empresa_id, str(r.hoja_ruta.oid)): _opcion(r.empresa, r.hoja_ruta.oid, r.hoja_ruta.nro_entrega) for r in locales}
+    mensaje = "El remito figura en mas de una hoja o empresa. Elegi la que corresponde."
+    elegida = _unica_o_conflicto(list(opciones.values()), hoja_oid, mensaje)
+    if elegida is None and opciones:
+        raise NotFound("No se encontro una hoja vigente para este remito.")
+    if elegida is None:
+        # Sin datos locales: consulta el ERP de cada empresa sin importar nada hasta saber cual es.
+        remotas, caidas = [], 0
+        for empresa in empresas:
+            try:
+                filas = buscar_hojas_por_remito(resolver_tenant(empresa), oid=uid, numero=numero)
+            except ErpApiUnavailableError:
+                caidas += 1
+                continue
+            except (ErpApiError, ErpImportError):
+                continue
+            remotas += [_opcion(empresa, h["oid"], h["numero"]) for h in _hojas_candidatas(filas) if str(h["estado"]) != "3"]
+        elegida = _unica_o_conflicto(remotas, hoja_oid, mensaje)
+        if elegida is None:
+            if caidas:
+                raise ErpNoDisponible()
+            raise NotFound("No se encontro una hoja vigente para este remito. Los retiros sin hoja quedan fuera del prototipo.")
+    empresa = next(e for e in empresas if e.slug == elegida["empresa"])
+    return resolver_remito(empresa=empresa, codigo=codigo, hoja_oid=elegida["oid"])
+
+
+def resolver_hoja_global(*, codigo, hoja_oid=None):
+    """Abre una hoja por OID o numero de entrega en cualquier empresa activa."""
+    codigo = codigo.strip()
+    try:
+        oid = uuid.UUID(codigo)
+    except ValueError:
+        oid = None
+    empresas = list(Empresa.objects.filter(active=True).order_by("name"))
+    qs = HojaRuta.objects.select_related("empresa").filter(empresa__in=empresas)
+    locales = list(qs.filter(oid=oid) if oid else qs.filter(nro_entrega__iexact=codigo))
+    mensaje = "El numero figura en mas de una empresa. Elegi la que corresponde."
+    elegida = _unica_o_conflicto([_opcion(h.empresa, h.oid, h.nro_entrega) for h in locales], hoja_oid, mensaje)
+    if elegida is None and locales:
+        raise NotFound("No se encontro la hoja.")
+    if elegida is None:
+        from tracking.services.erp_queries import buscar_hoja_por_oid
+        from tracking.services.import_erp import build_parsed_from_erp_rows
+        remotas, caidas = [], 0
+        for empresa in empresas:
+            try:
+                if oid:
+                    filas = buscar_hoja_por_oid(resolver_tenant(empresa), str(oid))
+                    parsed = build_parsed_from_erp_rows(filas) if filas else None
+                else:
+                    parsed = _consultar_hoja(empresa, codigo)
+            except (ErpApiUnavailableError, ErpNoDisponible):
+                caidas += 1
+                continue
+            except (ErpApiError, ErpImportError, ValidationError):
+                continue
+            if parsed:
+                remotas.append((empresa, parsed))
+        opciones = [_opcion(e, p["oid"], p.get("nro_entrega") or codigo) for e, p in remotas]
+        elegida = _unica_o_conflicto(opciones, hoja_oid, mensaje)
+        if elegida is None:
+            if caidas:
+                raise ErpNoDisponible()
+            raise NotFound("La hoja no existe en el ERP.")
+        empresa, parsed = next((e, p) for e, p in remotas if e.slug == elegida["empresa"] and str(p["oid"]).lower() == elegida["oid"].lower())
+        hoja = _importar(empresa, parsed)
+    else:
+        hoja = next(h for h in locales if h.empresa.slug == elegida["empresa"] and str(h.oid).lower() == elegida["oid"].lower())
+    validar_abierta(hoja)
+    return hoja

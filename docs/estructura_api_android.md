@@ -37,6 +37,8 @@
 - `elegir_candidata(...)`: resuelve la seleccion de hoja o devuelve alternativas.
 - `_importar(...)`: importa datos ERP bajo lock sin reabrir hojas locales cerradas/anuladas.
 - `_consultar_hoja(...)`: traduce errores de consulta a respuestas de API.
+- `resolver_remito_global(...)`: busca el remito en todas las empresas activas (local primero, luego ERP) sin pedir empresa; varias coincidencias dan 409 con `hojas` incluyendo `empresa`/`empresa_nombre`.
+- `resolver_hoja_global(...)`: igual para hojas por OID o numero de entrega.
 - `resolver_remito(...)`: busca localmente y, si falta, resuelve e importa desde ERP sin marcar recepcion fisica.
 - `resolver_hoja(...)`: abre hoja por OID/numero, consultando ERP si falta.
 - `registrar_apertura(...)`: audita consulta por instalacion, hoja y remito.

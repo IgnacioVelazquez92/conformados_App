@@ -3,9 +3,9 @@ package com.conformados.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
@@ -16,7 +16,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.conformados.app.feature.AppViewModel
@@ -24,8 +23,6 @@ import com.conformados.app.feature.Screen
 import com.conformados.app.ui.AppScreen
 import com.conformados.app.ui.theme.ConformadosTheme
 import com.google.mlkit.vision.documentscanner.*
-import java.io.File
-import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<AppViewModel> {
@@ -54,47 +51,32 @@ class MainActivity : ComponentActivity() {
     override fun onStop() { model.foreground = false; super.onStop() }
 
     @Composable private fun Content() {
-        var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
         var pendingAction by rememberSaveable { mutableStateOf("") }
-        val simplePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-            if (ok) cameraUri?.let { model.image(Uri.parse(it), enhance = true) }
-        }
-        val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let { model.image(it, enhance = true) } }
         val scannerResult = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
             if (result.resultCode == RESULT_OK) {
                 GmsDocumentScanningResult.fromActivityResultIntent(result.data)?.pages?.firstOrNull()?.imageUri?.let { model.image(it) }
             }
         }
         val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { /* Siempre se pueden consultar los estados. */ }
-        fun cameraPhoto() {
-            try {
-                val directory = File(cacheDir, "capturas").apply { mkdirs() }
-                val uri = FileProvider.getUriForFile(this, "$packageName.files", File(directory, "${UUID.randomUUID()}.jpg"))
-                cameraUri = uri.toString()
-                simplePhoto.launch(uri)
-            } catch (_: Exception) { model.captureError() }
-        }
+        // La camara solo se pide para el lector QR; el escaner de documentos usa su propia interfaz.
         val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) {
-                if (pendingAction == "photo") cameraPhoto() else model.scan(pendingAction == "hoja")
-            } else model.permissionDenied(pendingAction == "photo")
+            if (granted) model.scan(pendingAction == "hoja") else model.permissionDenied()
         }
         fun useCamera(action: String) {
             pendingAction = action
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                if (action == "photo") cameraPhoto() else model.scan(action == "hoja")
-            } else cameraPermission.launch(Manifest.permission.CAMERA)
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) model.scan(action == "hoja")
+            else cameraPermission.launch(Manifest.permission.CAMERA)
         }
         AppScreen(
             model = model,
             onScan = { hoja -> useCamera(if (hoja) "hoja" else "remito") },
-            onSimplePhoto = { useCamera("photo") }, onGallery = { gallery.launch("image/*") },
             onDocument = {
-                val options = GmsDocumentScannerOptions.Builder().setPageLimit(1).setGalleryImportAllowed(true)
+                // Unica via de captura: sin galeria ni camara simple, para obligar recorte y mejora.
+                val options = GmsDocumentScannerOptions.Builder().setPageLimit(1).setGalleryImportAllowed(false)
                     .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG).setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL).build()
                 GmsDocumentScanning.getClient(options).getStartScanIntent(this)
                     .addOnSuccessListener { scannerResult.launch(IntentSenderRequest.Builder(it).build()) }
-                    .addOnFailureListener { model.scannerUnavailable(); useCamera("photo") }
+                    .addOnFailureListener { error -> Log.e("Conformados", "Escaner de documentos no disponible", error); model.scannerUnavailable() }
             },
             onNotifications = { if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS) },
         )

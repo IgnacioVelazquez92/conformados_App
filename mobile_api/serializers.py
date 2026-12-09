@@ -9,7 +9,8 @@ class RegistroSerializer(serializers.Serializer):
 
 
 class ResolverSerializer(serializers.Serializer):
-    empresa = serializers.SlugField(max_length=60)
+    # Opcional: sin empresa se busca en todas las empresas activas por OID/numero.
+    empresa = serializers.SlugField(max_length=60, required=False)
     codigo = serializers.CharField(max_length=200)
     hoja_oid = serializers.UUIDField(required=False)
 
