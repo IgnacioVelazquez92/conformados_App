@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+
+{% block title %}Control de conformados{% endblock %}
+
+{% block content %}
+<section class="brand-card bg-white p-0 overflow-hidden">
+    <div class="p-3 p-lg-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h1 class="h4 mb-1">Control de conformados</h1>
+            <p class="text-secondary mb-0">
+                Todos los remitos de {{ empresa.name }}. Fisico = remito original recibido en el deposito; digital = evidencia cargada.
+                Vencimiento a {{ empresa.dias_vencimiento_conformado }} dia{{ empresa.dias_vencimiento_conformado|pluralize }} del despacho.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if puede_marcar %}
+            <a class="btn btn-success" href="{% url 'panel-control-recepcion' %}"><i class="bi bi-upc-scan me-1"></i>Recepcion fisica</a>
+            {% endif %}
+            <a class="btn btn-outline-success" href="{% url 'panel-control-exportar' %}{% if querystring %}?{{ querystring }}{% endif %}"><i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel</a>
+            {% if puede_ver_torre %}
+            <a class="btn btn-outline-primary" href="{% url 'panel-control-torre' %}"><i class="bi bi-speedometer2 me-1"></i>Torre de control</a>
+            {% endif %}
+            <a class="btn btn-outline-secondary" href="/panel/">Volver</a>
+        </div>
+    </div>
+
+    <form class="row g-2 align-items-end p-3 border-bottom bg-light" method="get" aria-label="Filtros de control de conformados">
+        <div class="col-12 col-lg-3">
+            <label class="form-label small text-secondary mb-1" for="f-q">Buscar</label>
+            <input id="f-q" name="q" type="search" class="form-control" placeholder="Remito, NV, cliente, hoja o chofer" value="{{ filtros.q }}">
+        </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="f-fisico">Fisico</label>
+            <select id="f-fisico" name="fisico" class="form-select">
+                {% for value, label in fisico_choices %}<option value="{{ value }}" {% if filtros.fisico == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="f-digital">Digital</label>
+            <select id="f-digital" name="digital" class="form-select">
+                {% for value, label in digital_choices %}<option value="{{ value }}" {% if filtros.digital == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="f-alerta">Alerta</label>
+            <select id="f-alerta" name="alerta" class="form-select">
+                {% for value, label in alerta_choices %}<option value="{{ value }}" {% if filtros.alerta == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-lg-1">
+            <label class="form-label small text-secondary mb-1" for="f-sucursal">Sucursal</label>
+            <select id="f-sucursal" name="sucursal" class="form-select">
+                <option value="">Todas</option>
+                {% for s in sucursales %}<option value="{{ s }}" {% if filtros.sucursal == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-12 col-lg-2 d-grid d-lg-flex gap-2">
+            <button class="btn btn-primary flex-fill" type="submit">Filtrar</button>
+            <a class="btn btn-outline-secondary flex-fill" href="{% url 'panel-control-conformados' %}">Limpiar</a>
+        </div>
+    </form>
+
+    <div class="px-3 py-2 border-bottom small text-secondary">{{ total }} remito{{ total|pluralize }}</div>
+
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>HDR</th>
+                    <th>Remito</th>
+                    <th>Nota de venta</th>
+                    <th>Cliente</th>
+                    <th>Sucursal / deposito</th>
+                    <th>Transporte</th>
+                    <th>Chofer / vehiculo</th>
+                    <th>Despacho</th>
+                    <th class="d-none d-lg-table-cell">Entrega estimada (limite)</th>
+                    <th>Fisico</th>
+                    <th>Digital</th>
+                    <th>Alerta</th>
+                    <th class="text-end d-none d-lg-table-cell">Dias</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for fila in filas %}
+                <tr>
+                    <td class="fw-semibold">{{ fila.hoja.nro_entrega }}</td>
+                    <td>{{ fila.remito.numero }}</td>
+                    <td>{{ fila.remito.nota_venta|default:"-" }}</td>
+                    <td>
+                        <div>{{ fila.remito.cliente }}</div>
+                        <div class="text-secondary small">{{ fila.remito.direccion }}</div>
+                    </td>
+                    <td>
+                        {{ fila.hoja.sucursal|default:"-" }}
+                        {% if fila.hoja.deposito %}<div class="text-secondary small">{{ fila.hoja.deposito }}</div>{% endif %}
+                    </td>
+                    <td>
+                        {% if fila.transporte.categoria == "terceros" %}<span class="badge text-bg-warning">Tercero</span>
+                            {% if fila.transporte.empresa %}<div class="small">{{ fila.transporte.empresa }}</div>{% endif %}
+                        {% elif fila.transporte.categoria == "propio" %}<span class="badge text-bg-primary">Propio</span>
+                        {% else %}{{ fila.transporte.label|default:"-" }}{% endif %}
+                    </td>
+                    <td>
+                        {{ fila.hoja.chofer|default:"-" }}
+                        {% if fila.hoja.flete %}<div class="text-secondary small">{{ fila.hoja.flete }}</div>{% endif %}
+                    </td>
+                    <td>{{ fila.hoja.fecha|date:"d/m/Y" }}</td>
+                    <td class="d-none d-lg-table-cell">{{ fila.fecha_limite|date:"d/m/Y"|default:"-" }}</td>
+                    <td>
+                        {% if fila.recibido %}
+                            <span class="badge text-bg-success"><i class="bi bi-check-lg"></i> Recibido</span>
+                            <div class="small text-secondary">{{ fila.remito.recepcion_fisica_at|date:"d/m/Y H:i" }}{% if fila.remito.recepcion_fisica_por %} · {{ fila.remito.recepcion_fisica_por.username }}{% endif %}</div>
+                        {% else %}
+                            <span class="badge text-bg-secondary">Pendiente</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if fila.digital == "validada" %}<span class="badge text-bg-success">{{ fila.digital_label }}</span>
+                        {% elif fila.digital == "pendiente_revision" %}<span class="badge text-bg-info text-dark">{{ fila.digital_label }}</span>
+                        {% elif fila.digital == "observada" or fila.digital == "rechazada" %}<span class="badge text-bg-danger">{{ fila.digital_label }}</span>
+                        {% else %}<span class="badge text-bg-light border">{{ fila.digital_label }}</span>{% endif %}
+                    </td>
+                    <td>{% include "tracking/_control_badges.html" %}</td>
+                    <td class="text-end d-none d-lg-table-cell">{{ fila.dias|default_if_none:"-" }}</td>
+                    <td>{% include "tracking/_control_acciones.html" %}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="14" class="text-center text-secondary py-4">No hay remitos para esos filtros.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <div class="d-flex justify-content-between align-items-center px-3 py-3 border-top flex-wrap gap-2">
+        <small class="text-secondary">Mostrando {{ page_obj.start_index }}–{{ page_obj.end_index }} de {{ page_obj.paginator.count }}</small>
+        <nav aria-label="Paginacion">
+            <ul class="pagination pagination-sm mb-0">
+                {% if page_obj.has_previous %}
+                <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if querystring %}&{{ querystring }}{% endif %}">&lsaquo;</a></li>
+                {% else %}<li class="page-item disabled"><span class="page-link">&lsaquo;</span></li>{% endif %}
+                <li class="page-item active"><span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+                {% if page_obj.has_next %}
+                <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}{% if querystring %}&{{ querystring }}{% endif %}">&rsaquo;</a></li>
+                {% else %}<li class="page-item disabled"><span class="page-link">&rsaquo;</span></li>{% endif %}
+            </ul>
+        </nav>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

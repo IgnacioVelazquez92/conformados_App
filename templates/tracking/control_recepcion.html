@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Recepcion fisica de remitos{% endblock %}
+
+{% block content %}
+<section class="brand-card bg-white p-3 p-lg-4 mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h1 class="h4 mb-1">Recepcion fisica de remitos</h1>
+            <p class="text-secondary mb-0">Escanea o escribi el remito que volvio al deposito ({{ empresa.name }}). No modifica el conformado digital.</p>
+        </div>
+        <a class="btn btn-outline-secondary" href="{% url 'panel-control-conformados' %}">Ir a la bandeja</a>
+    </div>
+
+    <form id="recepcionForm" method="post" novalidate>
+        {% csrf_token %}
+        <label class="form-label fw-semibold" for="codigo">Numero de remito o QR</label>
+        <div class="input-group input-group-lg mb-2">
+            <input id="codigo" name="codigo" type="text" class="form-control" value="{{ codigo }}" placeholder="00009-00022221" autocomplete="off" autocapitalize="off" autofocus inputmode="text">
+            <button class="btn btn-success" type="submit"><i class="bi bi-check2-circle me-1"></i>Recibir</button>
+            <button class="btn btn-outline-secondary" type="button" id="startScannerBtn" title="Usar camara"><i class="bi bi-camera"></i></button>
+        </div>
+        <div class="form-text mb-2">Con pistola: escanear y listo (Enter). Manual: 5 digitos, guion y 8 digitos. Si el remito no esta cargado, se busca en el ERP y se importa su hoja automaticamente.</div>
+        <details class="mb-2">
+            <summary class="small text-secondary">Agregar observacion (opcional)</summary>
+            <input name="observacion" type="text" maxlength="500" class="form-control mt-1" placeholder="Ej: remito con faltante, sello ilegible">
+        </details>
+        <div id="scannerWrap" class="d-none mt-2">
+            <video id="scannerVideo" class="w-100 rounded" playsinline muted></video>
+            <div class="d-flex gap-2 mt-2">
+                <button type="button" class="btn btn-outline-danger btn-sm" id="stopScannerBtn">Cerrar camara</button>
+                <span class="small text-secondary align-self-center" id="scannerMsg"></span>
+            </div>
+        </div>
+    </form>
+</section>
+
+{% if resultado %}
+<section class="mb-3" aria-live="polite">
+    {% if resultado.tipo == "recibido" or resultado.tipo == "ya_recibido" %}
+        {% with fila=resultado.fila %}
+        <div class="card border-{% if resultado.tipo == 'recibido' %}success{% else %}warning{% endif %}">
+            <div class="card-header bg-{% if resultado.tipo == 'recibido' %}success text-white{% else %}warning{% endif %} fw-semibold">
+                {% if resultado.tipo == "recibido" %}<i class="bi bi-check-circle me-1"></i>Remito {{ fila.remito.numero }} recibido
+                {% else %}<i class="bi bi-exclamation-triangle me-1"></i>Remito {{ fila.remito.numero }} ya estaba recibido{% endif %}
+            </div>
+            <div class="card-body">
+                {% if resultado.aviso_importacion %}
+                <div class="alert alert-info py-2 small"><i class="bi bi-cloud-download me-1"></i>{{ resultado.aviso_importacion }}</div>
+                {% endif %}
+                {% for aviso in resultado.avisos %}
+                <div class="alert alert-warning py-2 small">{{ aviso }}</div>
+                {% endfor %}
+                <div class="row g-2">
+                    <div class="col-12 col-md-6"><strong>Cliente:</strong> {{ fila.remito.cliente }}</div>
+                    <div class="col-12 col-md-6"><strong>Direccion:</strong> {{ fila.remito.direccion }}</div>
+                    <div class="col-6 col-md-3"><strong>Hoja:</strong> {{ fila.hoja.nro_entrega }}</div>
+                    <div class="col-6 col-md-3"><strong>Despacho:</strong> {{ fila.hoja.fecha|date:"d/m/Y" }}</div>
+                    <div class="col-12 col-md-6"><strong>Sucursal / deposito:</strong> {{ fila.hoja.sucursal|default:"-" }}{% if fila.hoja.deposito %} / {{ fila.hoja.deposito }}{% endif %}</div>
+                    <div class="col-12 col-md-6"><strong>Recibido:</strong> {{ fila.remito.recepcion_fisica_at|date:"d/m/Y H:i" }}{% if fila.remito.recepcion_fisica_por %} por {{ fila.remito.recepcion_fisica_por.username }}{% endif %}</div>
+                    <div class="col-6 col-md-3"><strong>Digital:</strong> {{ fila.digital_label }}</div>
+                    <div class="col-6 col-md-3"><strong>Dias:</strong> {{ fila.dias|default_if_none:"-" }}</div>
+                    {% if fila.remito.recepcion_fisica_obs %}<div class="col-12"><strong>Observacion:</strong> {{ fila.remito.recepcion_fisica_obs }}</div>{% endif %}
+                </div>
+                {% if resultado.coincidencias > 1 and not resultado.aviso_importacion %}
+                <div class="alert alert-warning mt-3 mb-0 py-2 small">Este numero de remito figura en {{ resultado.coincidencias }} hojas; se uso el pendiente de la hoja mas reciente.</div>
+                {% endif %}
+                <div class="mt-3">{% include "tracking/_control_acciones.html" %}</div>
+            </div>
+        </div>
+        {% endwith %}
+    {% elif resultado.tipo == "no_encontrado" %}
+        <div class="alert alert-danger mb-0"><i class="bi bi-x-circle me-1"></i>{{ resultado.mensaje }}</div>
+    {% else %}
+        <div class="alert alert-warning mb-0">{{ resultado.mensaje }}</div>
+    {% endif %}
+</section>
+{% endif %}
+
+<section class="brand-card bg-white p-0 overflow-hidden">
+    <div class="p-3 border-bottom fw-semibold">Mis ultimas recepciones</div>
+    <ul class="list-group list-group-flush">
+        {% for r in ultimos %}
+        <li class="list-group-item d-flex justify-content-between flex-wrap gap-1">
+            <span>{{ r.numero }} <span class="text-secondary small">· {{ r.cliente }} · {{ r.hoja_ruta.nro_entrega }}</span></span>
+            <span class="text-secondary small">{{ r.recepcion_fisica_at|date:"d/m/Y H:i" }}</span>
+        </li>
+        {% empty %}
+        <li class="list-group-item text-secondary">Todavia no registraste recepciones.</li>
+        {% endfor %}
+    </ul>
+</section>
+
+<script src="{% static 'vendor/jsqr/jsQR.js' %}"></script>
+<script>
+(function () {
+    const form = document.getElementById("recepcionForm");
+    const input = document.getElementById("codigo");
+    const startBtn = document.getElementById("startScannerBtn");
+    const stopBtn = document.getElementById("stopScannerBtn");
+    const wrap = document.getElementById("scannerWrap");
+    const video = document.getElementById("scannerVideo");
+    const msg = document.getElementById("scannerMsg");
+    if (!form || !input || !startBtn || !video) { return; }
+
+    // Auto-formato del numero manual (00009-00022221); no toca valores de QR (con letras o guiones de OID).
+    input.addEventListener("input", function () {
+        if (/^[\d-]*$/.test(this.value)) {
+            const digits = this.value.replace(/\D/g, "").slice(0, 13);
+            this.value = digits.length > 5 ? digits.slice(0, 5) + "-" + digits.slice(5) : digits;
+        }
+    });
+    // Tras un resultado, dejar el foco listo para el proximo remito.
+    input.focus();
+
+    const hasDetector = "BarcodeDetector" in window;
+    const hasJsQr = typeof window.jsQR === "function";
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (hasDetector || hasJsQr))) {
+        startBtn.disabled = true;
+        startBtn.title = "Este navegador no soporta escaneo con camara";
+        return;
+    }
+
+    let stream = null, timer = null, detector = null, canvas = null, ctx = null;
+
+    function stop() {
+        if (timer) { clearInterval(timer); timer = null; }
+        if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+        wrap.classList.add("d-none");
+    }
+
+    function onCode(value) {
+        stop();
+        input.value = value.trim();
+        form.submit();
+    }
+
+    async function tick() {
+        try {
+            if (hasJsQr && video.videoWidth) {
+                if (!canvas) { canvas = document.createElement("canvas"); ctx = canvas.getContext("2d", { willReadFrequently: true }); }
+                canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+                ctx.drawImage(video, 0, 0);
+                const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const code = window.jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
+                if (code && code.data) { onCode(code.data); return; }
+            }
+            if (hasDetector && detector) {
+                const found = await detector.detect(video);
+                if (found && found.length && found[0].rawValue) { onCode(found[0].rawValue); }
+            }
+        } catch (e) { msg.textContent = "No se pudo leer el QR. Proba con mejor luz."; }
+    }
+
+    startBtn.addEventListener("click", async function () {
+        try {
+            if (hasDetector) { detector = new BarcodeDetector({ formats: ["qr_code"] }); }
+            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+            video.srcObject = stream;
+            await video.play();
+            wrap.classList.remove("d-none");
+            msg.textContent = "Apunta al QR del remito.";
+            timer = setInterval(tick, 350);
+        } catch (e) {
+            msg.textContent = "No se pudo iniciar la camara. Revisa los permisos del navegador.";
+            wrap.classList.remove("d-none");
+            stop();
+        }
+    });
+    stopBtn.addEventListener("click", stop);
+    window.addEventListener("beforeunload", stop);
+})();
+</script>
+{% endblock %}

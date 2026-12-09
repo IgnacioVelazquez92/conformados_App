@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+
+{% block title %}Torre de control{% endblock %}
+
+{% block extra_head %}
+<style>
+    @media print {
+        nav, footer, .d-print-none { display: none !important; }
+        .brand-card { box-shadow: none !important; border: 0 !important; }
+        body { background: #fff !important; }
+        .table-responsive { overflow: visible !important; }
+        section, .card { break-inside: avoid; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+{% with k=torre.kpis %}
+<section class="brand-card bg-white p-3 p-lg-4 mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h1 class="h4 mb-1">Torre de control de conformados</h1>
+            <p class="text-secondary mb-0">
+                {{ empresa.name }} · despacho {{ filtros.desde|date:"d/m/Y"|default:"sin inicio" }} a {{ filtros.hasta|date:"d/m/Y"|default:"sin fin" }}
+                · Fisico y digital son independientes: no se mezclan.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2 d-print-none">
+            <button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimir / PDF</button>
+            <a class="btn btn-outline-success" href="{% url 'panel-control-torre-exportar' %}{% if querystring %}?{{ querystring }}{% endif %}"><i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel</a>
+            <a class="btn btn-outline-secondary" href="{% url 'panel-control-conformados' %}">Bandeja</a>
+        </div>
+    </div>
+
+    <form class="row g-2 align-items-end mt-2 d-print-none" method="get" aria-label="Filtros de la torre">
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="t-desde">Despacho desde</label>
+            <input id="t-desde" type="date" name="desde" class="form-control" value="{{ filtros.desde|date:'Y-m-d' }}">
+        </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="t-hasta">Despacho hasta</label>
+            <input id="t-hasta" type="date" name="hasta" class="form-control" value="{{ filtros.hasta|date:'Y-m-d' }}">
+        </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="t-sucursal">Sucursal</label>
+            <select id="t-sucursal" name="sucursal" class="form-select">
+                <option value="">Todas</option>
+                {% for s in sucursales %}<option value="{{ s }}" {% if filtros.sucursal == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="t-transporte">Transporte</label>
+            <select id="t-transporte" name="transporte" class="form-select">
+                {% for value, label in transporte_choices %}<option value="{{ value }}" {% if filtros.transporte == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="t-fisico">Estado fisico</label>
+            <select id="t-fisico" name="fisico" class="form-select">
+                {% for value, label in fisico_choices %}<option value="{{ value }}" {% if filtros.fisico == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-lg-2 d-grid d-lg-flex gap-2">
+            <button class="btn btn-primary flex-fill" type="submit">Aplicar</button>
+            <a class="btn btn-outline-secondary flex-fill" href="{% url 'panel-control-torre' %}">Limpiar</a>
+        </div>
+    </form>
+</section>
+
+<section class="row g-2 mb-3">
+    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">Remitos totales</div><div class="fs-3 fw-bold">{{ k.total }}</div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">Hojas unicas</div><div class="fs-3 fw-bold">{{ k.hojas }}</div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">Pendientes de recepcion fisica</div><div class="fs-3 fw-bold">{{ k.pendientes }}</div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100 border-danger"><div class="card-body py-2"><div class="small text-secondary">En alerta</div><div class="fs-3 fw-bold text-danger">{{ k.alertas }}</div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">Demora promedio</div><div class="fs-3 fw-bold">{% if k.demora is None %}-{% else %}{{ k.demora }} d{% endif %}</div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="card h-100"><div class="card-body py-2">
+            <div class="small text-secondary">Recibidos fisicamente</div><div class="fs-4 fw-bold text-success">{{ k.pct_fisico }}%</div>
+            <div class="small text-secondary">Digital validado</div><div class="fs-4 fw-bold text-primary">{{ k.pct_digital }}%</div>
+        </div></div>
+    </div>
+</section>
+
+<section class="brand-card bg-white p-3 p-lg-4 mb-3">
+    <h2 class="h6 mb-3">Alertas (sin recepcion fisica)</h2>
+    <div class="d-flex flex-wrap gap-3">
+        <a class="text-decoration-none" href="{% url 'panel-control-conformados' %}?alerta=vencido"><span class="badge text-bg-danger fs-6">SIN CONFORMAR {{ k.sin_conformar }}</span></a>
+        <a class="text-decoration-none" href="{% url 'panel-control-conformados' %}?alerta=por_vencer"><span class="badge text-bg-warning text-dark fs-6">CONSULTAR {{ k.consultar }}</span></a>
+        <span class="text-secondary small align-self-center">Plazo: {{ empresa.dias_vencimiento_conformado }} dia{{ empresa.dias_vencimiento_conformado|pluralize }} desde el despacho; aviso {{ empresa.dias_aviso_consulta }} dia{{ empresa.dias_aviso_consulta|pluralize }} antes. Los enlaces abren la bandeja sin los otros filtros de la torre.</span>
+    </div>
+</section>
+
+<section class="brand-card bg-white p-3 p-lg-4 mb-3">
+    <h2 class="h6 mb-1">Propio vs terceros</h2>
+    <p class="text-secondary small mb-3">Comparacion del retorno de conformados segun el tipo de transporte (evidencia para negociar convenios con terceros).</p>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead class="table-light"><tr><th>Tipo</th><th class="text-end">Remitos</th><th style="min-width:160px">% recibido fisico</th><th style="min-width:160px">% digital validado</th><th class="text-end">Demora prom.</th><th class="text-end">En alerta</th></tr></thead>
+            <tbody>
+            {% for f in torre.por_tipo %}
+                <tr>
+                    <td class="fw-semibold">{{ f.etiqueta }}</td>
+                    <td class="text-end">{{ f.total }}</td>
+                    <td><div class="progress" role="progressbar" aria-valuenow="{{ f.pct_fisico }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-success" style="width: {{ f.pct_fisico }}%">{{ f.pct_fisico }}%</div></div></td>
+                    <td><div class="progress" role="progressbar" aria-valuenow="{{ f.pct_digital }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-primary" style="width: {{ f.pct_digital }}%">{{ f.pct_digital }}%</div></div></td>
+                    <td class="text-end">{% if f.demora is None %}-{% else %}{{ f.demora }} d{% endif %}</td>
+                    <td class="text-end">{{ f.alertas }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6" class="text-center text-secondary py-3">Sin datos para los filtros elegidos.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="brand-card bg-white p-3 p-lg-4 mb-3">
+    <h2 class="h6 mb-3">Volumen por mes de despacho</h2>
+    {% for m in torre.meses %}
+    <div class="row g-2 align-items-center mb-2">
+        <div class="col-3 col-md-2 small">{{ m.mes|date:"m/Y" }}</div>
+        <div class="col-9 col-md-7">
+            <div class="progress" style="height: 1.4rem" role="img" aria-label="{{ m.recibidos }} recibidos y {{ m.pendientes }} pendientes">
+                <div class="progress-bar bg-success" style="width: {{ m.ancho_recibidos }}%"></div>
+                <div class="progress-bar bg-secondary" style="width: {{ m.ancho_pendientes }}%"></div>
+            </div>
+        </div>
+        <div class="col-12 col-md-3 small text-secondary">{{ m.total }} remitos · <span class="text-success">{{ m.recibidos }} recibidos</span> · {{ m.pendientes }} pendientes</div>
+    </div>
+    {% empty %}
+    <div class="text-secondary">Sin datos para los filtros elegidos.</div>
+    {% endfor %}
+    <div class="small text-secondary mt-2"><span class="badge text-bg-success">&nbsp;</span> recibidos &nbsp; <span class="badge text-bg-secondary">&nbsp;</span> pendientes</div>
+</section>
+
+<section class="brand-card bg-white p-0 overflow-hidden mb-3">
+    <div class="p-3 border-bottom fw-semibold">Resumen por sucursal y deposito</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>Sucursal</th><th>Deposito</th><th class="text-end">Remitos</th><th class="text-end">Recibidos</th><th class="text-end">% fisico</th><th class="text-end">Digital validado</th><th class="text-end">% digital</th><th class="text-end">Demora prom.</th><th class="text-end">En alerta</th></tr></thead>
+            <tbody>
+            {% for f in torre.sucursales %}
+                <tr>
+                    <td>{{ f.sucursal }}</td><td>{{ f.deposito }}</td>
+                    <td class="text-end">{{ f.total }}</td><td class="text-end">{{ f.recibidos }}</td><td class="text-end">{{ f.pct_fisico }}%</td>
+                    <td class="text-end">{{ f.validados }}</td><td class="text-end">{{ f.pct_digital }}%</td>
+                    <td class="text-end">{% if f.demora is None %}-{% else %}{{ f.demora }} d{% endif %}</td>
+                    <td class="text-end">{{ f.alertas }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="9" class="text-center text-secondary py-3">Sin datos para los filtros elegidos.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="brand-card bg-white p-0 overflow-hidden mb-3">
+    <div class="p-3 border-bottom fw-semibold">Desempeno por transporte, chofer y vehiculo <span class="text-secondary fw-normal small">(los {{ torre.por_transporte|length }} con mas remitos)</span></div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>Tipo</th><th>Transporte (empresa)</th><th>Chofer</th><th>Vehiculo/flete</th><th class="text-end">Remitos</th><th class="text-end">% fisico</th><th class="text-end">% digital</th><th class="text-end">Demora prom.</th><th class="text-end">En alerta</th></tr></thead>
+            <tbody>
+            {% for f in torre.por_transporte %}
+                <tr>
+                    <td>{{ f.etiqueta }}</td><td>{{ f.transporte }}</td><td>{{ f.chofer }}</td><td>{{ f.flete }}</td>
+                    <td class="text-end">{{ f.total }}</td><td class="text-end">{{ f.pct_fisico }}%</td><td class="text-end">{{ f.pct_digital }}%</td>
+                    <td class="text-end">{% if f.demora is None %}-{% else %}{{ f.demora }} d{% endif %}</td>
+                    <td class="text-end">{{ f.alertas }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="9" class="text-center text-secondary py-3">Sin datos para los filtros elegidos.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endwith %}
+{% endblock %}

@@ -13,7 +13,7 @@ from .services.import_pdf import reprocess_remitos_from_pdf
 
 @admin.register(Empresa)
 class EmpresaAdmin(admin.ModelAdmin):
-    list_display = ("name", "code", "slug", "active", "theme_css", "updated_at")
+    list_display = ("name", "code", "slug", "active", "dias_vencimiento_conformado", "dias_aviso_consulta", "theme_css", "updated_at")
     list_filter = ("active",)
     search_fields = ("name", "code", "slug", "erp_identifier")
     prepopulated_fields = {"slug": ("name",)}
@@ -177,11 +177,13 @@ class HojaRutaAdmin(admin.ModelAdmin):
         "chofer",
         "acompanante",
         "transporte",
+        "sucursal",
+        "deposito",
         "archivo_pdf_original",
         "created_at",
         "updated_at",
     )
-    list_filter = ("empresa", "estado", "fecha", "transporte_tipo", "created_at")
+    list_filter = ("empresa", "estado", "fecha", "transporte_tipo", "sucursal", "created_at")
     search_fields = ("oid", "nro_entrega", "chofer", "transporte", "empresa__name", "empresa__code")
     readonly_fields = ("created_at", "updated_at", "boton_reprocesar")
     fieldsets = (
@@ -191,7 +193,7 @@ class HojaRutaAdmin(admin.ModelAdmin):
         ),
         (
             "Transporte",
-            {"fields": ("transporte_tipo", "flete", "chofer", "acompanante", "transporte")},
+            {"fields": ("transporte_tipo", "flete", "chofer", "acompanante", "transporte", "sucursal", "deposito")},
         ),
         (
             "Auditoria",
@@ -249,10 +251,11 @@ class HojaRutaAdmin(admin.ModelAdmin):
 
 @admin.register(Remito)
 class RemitoAdmin(admin.ModelAdmin):
-    list_display = ("numero", "remito_uid", "empresa", "hoja_ruta", "fecha", "cliente", "subcliente", "direccion", "estado", "created_at")
+    list_display = ("numero", "remito_uid", "empresa", "hoja_ruta", "fecha", "cliente", "subcliente", "direccion", "estado", "recepcion_fisica_at", "created_at")
     list_filter = ("empresa", "estado", "fecha", "hoja_ruta__estado", "created_at")
     search_fields = ("numero", "remito_uid", "cliente", "subcliente", "direccion", "hoja_ruta__oid", "hoja_ruta__nro_entrega")
     readonly_fields = ("created_at",)
+    raw_id_fields = ("recepcion_fisica_por",)
 
 
 @admin.register(RoleDefinition)
@@ -264,6 +267,8 @@ class RoleDefinitionAdmin(admin.ModelAdmin):
         "can_import_pdf",
         "can_review_evidence",
         "can_audit_remitos",
+        "can_recepcion_fisica",
+        "can_ver_torre",
         "can_close_hoja",
         "can_anular_hoja",
         "can_manage_users",
@@ -275,6 +280,8 @@ class RoleDefinitionAdmin(admin.ModelAdmin):
         "can_import_pdf",
         "can_review_evidence",
         "can_audit_remitos",
+        "can_recepcion_fisica",
+        "can_ver_torre",
         "can_close_hoja",
         "can_anular_hoja",
         "can_manage_users",

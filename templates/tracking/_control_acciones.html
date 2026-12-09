@@ -1,0 +1,29 @@
+{# Acciones de un remito de Control de conformados. Requiere: fila, next_url y los flags puede_* #}
+<div class="d-flex flex-wrap gap-1">
+    {% if puede_marcar and not fila.recibido %}
+    <form method="post" action="{% url 'panel-control-recibir' fila.remito.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-box-arrow-in-down me-1"></i>Marcar recibido</button>
+    </form>
+    {% endif %}
+    {% if puede_ver_digital and fila.digital_evidencia_id %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'panel-descargar-evidencia' fila.digital_evidencia_id %}?inline=1" target="_blank" rel="noopener">
+            <i class="bi bi-image me-1"></i>Ver conformado
+        </a>
+    {% endif %}
+    {% if puede_auditar %}
+        <a class="btn btn-sm btn-outline-dark" href="{% url 'panel-auditoria-remito-detalle' fila.remito.id %}">Detalle</a>
+    {% endif %}
+</div>
+{% if puede_revertir and fila.recibido %}
+<details class="mt-1">
+    <summary class="small text-danger">Revertir recepcion</summary>
+    <form method="post" action="{% url 'panel-control-revertir' fila.remito.id %}" class="mt-1">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <input type="text" name="motivo" class="form-control form-control-sm mb-1" maxlength="500" placeholder="Motivo (obligatorio)" required>
+        <button type="submit" class="btn btn-sm btn-outline-danger">Confirmar reversion</button>
+    </form>
+</details>
+{% endif %}

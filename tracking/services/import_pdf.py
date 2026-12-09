@@ -40,6 +40,7 @@ class RemitoData:
     direccion: str = ""
     observacion: str = ""
     fecha: str = ""
+    nota_venta: str = ""
 
 
 MIN_REMITOS_POR_HOJA = int(os.getenv("IMPORT_MIN_REMITOS", "1"))
@@ -509,7 +510,8 @@ def parse_hoja_ruta_pdf_pages(page_texts: list[str], oid: uuid.UUID | None = Non
     }
 
 
-def _import_parsed_hoja(parsed: dict[str, Any], pdf_file: Any, empresa: Empresa) -> HojaRuta:
+def _import_parsed_hoja(parsed: dict[str, Any], pdf_file: Any, empresa: Empresa, origen: str = "archivo") -> HojaRuta:
+    """Crea o actualiza la hoja y sus remitos. `pdf_file=None` (importacion por API) conserva el PDF ya guardado."""
     existing = HojaRuta.objects.filter(empresa=empresa, oid=parsed["oid"]).first()
     if existing and existing.estado == HojaRuta.Estado.ANULADA:
         raise ValueError(
@@ -517,21 +519,25 @@ def _import_parsed_hoja(parsed: dict[str, Any], pdf_file: Any, empresa: Empresa)
             "Para reactivarla, contactá al administrador."
         )
 
-    hoja, _ = HojaRuta.objects.update_or_create(
-        empresa=empresa,
-        oid=parsed["oid"],
-        defaults={
-            "nro_entrega": parsed["nro_entrega"],
-            "fecha": parsed["fecha"],
-            "transporte_tipo": parsed["transporte_tipo"],
-            "flete": parsed["flete"],
-            "chofer": parsed["chofer"],
-            "acompanante": parsed["acompanante"],
-            "transporte": parsed["transporte"],
-            "estado": HojaRuta.Estado.ABIERTA,
-            "archivo_pdf_original": pdf_file,
-        },
-    )
+    hoja_defaults = {
+        "nro_entrega": parsed["nro_entrega"],
+        "fecha": parsed["fecha"],
+        "transporte_tipo": parsed["transporte_tipo"],
+        "flete": parsed["flete"],
+        "chofer": parsed["chofer"],
+        "acompanante": parsed["acompanante"],
+        "transporte": parsed["transporte"],
+        "estado": HojaRuta.Estado.ABIERTA,
+    }
+    # Sucursal/deposito solo vienen de la API del ERP: PDF/CSV no los traen y no deben pisar lo ya cargado.
+    for campo in ("sucursal", "deposito"):
+        valor = (parsed.get(campo) or "").strip()
+        if valor:
+            hoja_defaults[campo] = valor
+    if pdf_file is not None:
+        hoja_defaults["archivo_pdf_original"] = pdf_file
+
+    hoja, _ = HojaRuta.objects.update_or_create(empresa=empresa, oid=parsed["oid"], defaults=hoja_defaults)
 
     for remito_data in parsed["remitos"]:
         defaults = {
@@ -542,6 +548,10 @@ def _import_parsed_hoja(parsed: dict[str, Any], pdf_file: Any, empresa: Empresa)
             "observacion": remito_data.observacion,
             "fecha": _parse_date(remito_data.fecha) if remito_data.fecha else None,
         }
+        # La nota de venta solo viene de la API del ERP: PDF/CSV no la traen y no deben borrar la ya cargada.
+        nota_venta = (getattr(remito_data, "nota_venta", "") or "").strip()[:50]
+        if nota_venta:
+            defaults["nota_venta"] = nota_venta
         remito = Remito.objects.filter(hoja_ruta=hoja, remito_uid=remito_data.remito_uid).first()
         if remito is None:
             remito = Remito.objects.filter(hoja_ruta=hoja, numero=remito_data.numero).first()
@@ -560,14 +570,14 @@ def _import_parsed_hoja(parsed: dict[str, Any], pdf_file: Any, empresa: Empresa)
             empresa=empresa,
             remito=remito,
             tipo=EventoTrazabilidad.Tipo.IMPORTACION,
-            detalle="Remito importado desde archivo.",
+            detalle=f"Remito importado desde {origen}.",
         )
 
     EventoTrazabilidad.objects.create(
         hoja_ruta=hoja,
         empresa=empresa,
         tipo=EventoTrazabilidad.Tipo.IMPORTACION,
-        detalle=f"Hoja importada desde archivo con {len(parsed['remitos'])} remitos.",
+        detalle=f"Hoja importada desde {origen} con {len(parsed['remitos'])} remitos.",
     )
     return hoja
 

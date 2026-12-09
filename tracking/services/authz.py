@@ -107,6 +107,47 @@ def can_audit_remitos(user: User) -> bool:
     return permissions["can_audit_remitos"] or permissions["can_review_evidence"]
 
 
+def can_recepcion_fisica(user: User) -> bool:
+    """Puede marcar la recepcion fisica del remito conformado (Deposito y Jefe por defecto)."""
+    if not user.is_authenticated:
+        return False
+    if user.is_superuser:
+        return True
+    profile = get_or_create_profile(user)
+    return RoleDefinition.permission_map(profile.rol)["can_recepcion_fisica"]
+
+
+def can_ver_control_conformados(user: User) -> bool:
+    """Puede ver la bandeja Control de conformados: recepcion fisica o auditoria de remitos."""
+    return can_recepcion_fisica(user) or can_audit_remitos(user)
+
+
+def can_ver_torre(user: User) -> bool:
+    """Puede ver la Torre de control (indicadores y desempeno por transporte): Jefe por defecto; superusuario siempre."""
+    if not user.is_authenticated:
+        return False
+    if user.is_superuser:
+        return True
+    profile = get_or_create_profile(user)
+    return RoleDefinition.permission_map(profile.rol)["can_ver_torre"]
+
+
+def can_revertir_recepcion(user: User) -> bool:
+    """Solo jefatura: recepcion fisica + revision de evidencias (Jefe). Deposito no puede revertir."""
+    if not user.is_authenticated:
+        return False
+    if user.is_superuser:
+        return True
+    profile = get_or_create_profile(user)
+    permissions = RoleDefinition.permission_map(profile.rol)
+    return permissions["can_recepcion_fisica"] and permissions["can_review_evidence"]
+
+
+def can_ver_conformado_digital(user: User) -> bool:
+    """Puede abrir/descargar la evidencia de un remito (solo lectura): auditoria o recepcion fisica."""
+    return can_audit_remitos(user) or can_recepcion_fisica(user)
+
+
 def can_close_hoja(user: User) -> bool:
     return can_review_evidence(user)
 
