@@ -63,7 +63,7 @@ Trazabilidad de hojas de ruta y conformados de entrega
   - Nro de entrega, empresa, fecha, **estado** (Importada / Abierta / Cerrada / Anulada).
   - Barra de progreso: remitos con avance vs. pendientes.
   - Botón **Detalle** y botón **Cerrar** (solo si no quedan remitos pendientes).
-- Filtros por estado y búsqueda por número de entrega.
+- Filtros por estado, **sucursal** y búsqueda por número de entrega (se conservan al paginar y al exportar).
 - Exportación a **Excel** con filtro de fechas.
 
 ---
@@ -196,7 +196,7 @@ Cuando se CIERRA la hoja: todo remito no-pendiente pasa a CERRADO
 
 ## Revisar y validar evidencias
 
-`/panel/evidencias/` → listado filtrable por estado y por número de remito.
+`/panel/evidencias/` → listado filtrable por estado, **sucursal** y número de remito.
 
 Al entrar al detalle de una evidencia (`.../validar/`):
 
@@ -242,7 +242,7 @@ Al entrar al detalle de una evidencia (`.../validar/`):
 
 `/panel/auditoria/remitos/`
 
-- Listado de **todos** los remitos de todas las hojas, con filtros por estado, "con/sin evidencia", cliente, OID.
+- Listado de **todos** los remitos de todas las hojas, con filtros por estado, "con/sin evidencia", **sucursal**, cliente, OID.
 - Detalle por remito: **línea de tiempo (cronología)** completa con cada evento — importación, carga de evidencia, intento fallido, validación, rechazo, cierre — con fecha, canal y archivos adjuntos descargables.
 
 Sirve para responder rápido: *"¿qué pasó con este remito puntual?"*
@@ -274,7 +274,7 @@ KPIs por período seleccionado:
 - **Evidencias sin auditar** (pendientes de revisión)
 - **HR no cargadas** (intentos a OIDs inexistentes)
 
-Más un gráfico de hojas cargadas por día.
+Más un gráfico de hojas cargadas por día. Se puede filtrar por **sucursal**: indicadores y gráfico se calculan solo con esas hojas.
 
 ---
 
@@ -295,6 +295,74 @@ Más un gráfico de hojas cargadas por día.
 - **Importación masiva** de usuarios vía plantilla Excel.
 - Matriz de permisos por rol disponible en `/panel/permisos/`.
 - Cambio de contraseña propio disponible desde el menú de usuario (navbar).
+
+---
+
+<!-- _class: lead -->
+
+# Parte 7
+## Control de conformados y Torre
+
+---
+
+## Torre de control (solo Jefes)
+
+`/panel/control/torre/`
+
+- **Tarjetas** de resumen: remitos, recibido físico, digital validado, demora promedio, en alerta.
+- **Filtros**: fechas de despacho, sucursal, transporte, estado físico.
+- Tablas: **propio vs. terceros**, **volumen por mes**, **sucursales y depósitos** (cada sucursal con sus depósitos) y **desempeño por transporte**.
+- Imprimir / PDF y exportar a Excel.
+
+---
+
+## "Sin dato" y Completar datos del ERP
+
+- Las hojas importadas antes de guardar sucursal y depósito aparecen como **Sin dato**.
+- Botón **Completar datos del ERP** (aviso amarillo, solo Jefe): procesa **40 hojas por vez**.
+- Repetir hasta ver **Recorrido terminado**; el mensaje indica cuántas faltan.
+- Solo completa campos **vacíos**; cada hoja modificada queda auditada.
+- Si sigue en "Sin dato", el ERP tampoco lo tiene.
+
+---
+
+<!-- _class: lead -->
+
+# Parte 8
+## App Android
+
+---
+
+## Instalar y conectar
+
+1. Abrir `<dirección del sistema>/app/` en el celular y tocar **Descargar app Android**.
+2. Permitir **instalar apps de orígenes desconocidos** y tocar Instalar.
+3. En **Conectá tu app**, pegar la dirección del sistema (botón *Copiar* en `/app/`) y **Conectar**.
+
+- Sin usuario ni contraseña: cada instalación se identifica sola.
+- Requiere **Google Play Services** (lo usa el escáner de documentos).
+- **Actualizar**: instalar el APK nuevo encima; se conservan los envíos pendientes.
+
+---
+
+## Cargar un conformado desde la app
+
+1. **Escanear remito** (QR) o escribir el número / OID. **No se elige empresa.**
+2. Si hay varias coincidencias: **Elegí la hoja de ruta**.
+3. **Escanear conformado**: el escáner **recorta con la forma del documento, lo endereza y mejora la legibilidad**. No hay cámara común ni galería.
+4. Revisar la **vista previa**; si no se lee, **Volver a escanear**. Confirmar que es legible.
+5. **Enviar conformado**: queda en el teléfono y se sube cuando hay conexión.
+
+**No se pudo entregar**: activar el interruptor, elegir motivo y registrar.
+
+---
+
+## Mis envíos
+
+- **En cola** → **Enviando** → **Pendiente de revisión** → **Validado**.
+- **Observado / Rechazado**: se ve el motivo y se vuelve a cargar con *Volver a cargar*.
+- **Requiere atención**: error; revisar el mensaje y reintentar.
+- Subir la foto **no** valida el conformado: siempre pasa por revisión administrativa.
 
 ---
 

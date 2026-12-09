@@ -23,6 +23,12 @@
                     </select>
                 </div>
                 <div class="col-auto">
+                    <select name="sucursal" class="form-select" aria-label="Sucursal">
+                        <option value="">Todas las sucursales</option>
+                        {% for s in sucursales %}<option value="{{ s }}" {% if sucursal == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-auto">
                     <button class="btn btn-primary" type="submit">Buscar</button>
                     <a class="btn btn-outline-secondary" href="/panel/evidencias/">Limpiar</a>
                 </div>
@@ -71,10 +77,10 @@
             <ul class="pagination pagination-sm mb-0">
                 {% if page_obj.has_previous %}
                 <li class="page-item">
-                    <a class="page-link" href="?page=1&remito={{ remito }}&estado={{ estado }}">&laquo;</a>
+                    <a class="page-link" href="?page=1&remito={{ remito|urlencode }}&estado={{ estado|urlencode }}&sucursal={{ sucursal|urlencode }}">&laquo;</a>
                 </li>
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}&remito={{ remito }}&estado={{ estado }}">&lsaquo;</a>
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}&remito={{ remito|urlencode }}&estado={{ estado|urlencode }}&sucursal={{ sucursal|urlencode }}">&lsaquo;</a>
                 </li>
                 {% else %}
                 <li class="page-item disabled"><span class="page-link">&laquo;</span></li>
@@ -87,10 +93,10 @@
 
                 {% if page_obj.has_next %}
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.next_page_number }}&remito={{ remito }}&estado={{ estado }}">&rsaquo;</a>
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}&remito={{ remito|urlencode }}&estado={{ estado|urlencode }}&sucursal={{ sucursal|urlencode }}">&rsaquo;</a>
                 </li>
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}&remito={{ remito }}&estado={{ estado }}">&raquo;</a>
+                    <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}&remito={{ remito|urlencode }}&estado={{ estado|urlencode }}&sucursal={{ sucursal|urlencode }}">&raquo;</a>
                 </li>
                 {% else %}
                 <li class="page-item disabled"><span class="page-link">&rsaquo;</span></li>

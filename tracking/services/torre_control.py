@@ -124,6 +124,32 @@ def _completar(fila: dict) -> dict:
     return fila
 
 
+def _agrupar_sucursales(filas: list[dict]) -> list[dict]:
+    """Agrupa las filas sucursal+deposito por sucursal con totales (la demora del grupo se pondera por remitos)."""
+    grupos: dict[str, dict] = {}
+    for fila in filas:
+        g = grupos.setdefault(
+            fila["sucursal"],
+            {"sucursal": fila["sucursal"], "total": 0, "recibidos": 0, "validados": 0, "alertas": 0, "_dem": 0.0, "_n": 0, "depositos": []},
+        )
+        for k in ("total", "recibidos", "validados", "alertas"):
+            g[k] += fila[k]
+        if fila["demora"] is not None:
+            g["_dem"] += fila["demora"] * fila["total"]
+            g["_n"] += fila["total"]
+        g["depositos"].append(fila)
+    resultado = []
+    for g in grupos.values():
+        g["pct_fisico"] = _pct(g["recibidos"], g["total"])
+        g["pct_digital"] = _pct(g["validados"], g["total"])
+        g["demora"] = round(g.pop("_dem") / g["_n"], 1) if g["_n"] else None
+        g.pop("_n")
+        g["sin_dato"] = g["sucursal"] == "Sin dato"
+        resultado.append(g)
+    # "Sin dato" al final para que lo completo se lea primero.
+    return sorted(resultado, key=lambda g: (g["sin_dato"], g["sucursal"]))
+
+
 def calcular_torre(empresa: Empresa, filtros: FiltrosControl, hoy: date) -> dict:
     """Todos los paneles de la Torre para `empresa` y `filtros` (consultas agregadas, sin loops sobre remitos)."""
     qs = _base(empresa, filtros, hoy)
@@ -157,6 +183,8 @@ def calcular_torre(empresa: Empresa, filtros: FiltrosControl, hoy: date) -> dict
         fila["deposito"] = fila.pop("hoja_ruta__deposito") or "Sin dato"
         sucursales.append(_completar(fila))
 
+    sucursales_agrupadas = _agrupar_sucursales(sucursales)
+
     por_tipo = []
     for fila in qs.annotate(grupo=GRUPO_TRANSPORTE).values("grupo").annotate(**metricas).order_by("grupo"):
         fila["etiqueta"] = TRANSPORTE_LABELS.get(fila["grupo"], fila["grupo"])
@@ -182,7 +210,7 @@ def calcular_torre(empresa: Empresa, filtros: FiltrosControl, hoy: date) -> dict
         fila["chofer"] = fila.pop("chofer_vis") or "-"
         por_transporte.append(_completar(fila))
 
-    return {"kpis": kpis, "meses": meses, "sucursales": sucursales, "por_tipo": por_tipo, "por_transporte": por_transporte}
+    return {"kpis": kpis, "meses": meses, "sucursales": sucursales, "sucursales_agrupadas": sucursales_agrupadas, "por_tipo": por_tipo, "por_transporte": por_transporte}
 
 
 def remitos_torre(empresa: Empresa, filtros: FiltrosControl, hoy: date) -> QuerySet[Remito]:

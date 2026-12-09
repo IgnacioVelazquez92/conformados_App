@@ -39,6 +39,13 @@
                 <label class="form-label small text-secondary mb-1">Hoja</label>
                 <input name="hoja" type="search" class="form-control" placeholder="Nro entrega" value="{{ hoja }}">
             </div>
+            <div class="col-12 col-md-2">
+                <label class="form-label small text-secondary mb-1" for="aud-sucursal">Sucursal</label>
+                <select id="aud-sucursal" name="sucursal" class="form-select">
+                    <option value="">Todas</option>
+                    {% for s in sucursales %}<option value="{{ s }}" {% if sucursal == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+                </select>
+            </div>
             <div class="col-12 col-md-2 d-grid gap-2 d-md-flex">
                 <button class="btn btn-primary flex-fill" type="submit">Filtrar</button>
                 <a class="btn btn-outline-secondary flex-fill" href="/panel/auditoria/remitos/">Limpiar</a>
@@ -104,10 +111,10 @@
             <ul class="pagination pagination-sm mb-0">
                 {% if page_obj.has_previous %}
                 <li class="page-item">
-                    <a class="page-link" href="?page=1&q={{ q }}&estado={{ estado }}&conformado={{ conformado }}&hoja={{ hoja }}">&laquo;</a>
+                    <a class="page-link" href="?page=1&q={{ q }}&estado={{ estado }}&conformado={{ conformado }}&hoja={{ hoja|urlencode }}&sucursal={{ sucursal|urlencode }}">&laquo;</a>
                 </li>
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ q }}&estado={{ estado }}&conformado={{ conformado }}&hoja={{ hoja }}">&lsaquo;</a>
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ q }}&estado={{ estado }}&conformado={{ conformado }}&hoja={{ hoja|urlencode }}&sucursal={{ sucursal|urlencode }}">&lsaquo;</a>
                 </li>
                 {% else %}
                 <li class="page-item disabled"><span class="page-link">&laquo;</span></li>
@@ -120,10 +127,10 @@
 
                 {% if page_obj.has_next %}
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ q }}&estado={{ estado }}&conformado={{ conformado }}&hoja={{ hoja }}">&rsaquo;</a>
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ q }}&estado={{ estado }}&conformado={{ conformado }}&hoja={{ hoja|urlencode }}&sucursal={{ sucursal|urlencode }}">&rsaquo;</a>
                 </li>
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}&q={{ q }}&estado={{ estado }}&conformado={{ conformado }}&hoja={{ hoja }}">&raquo;</a>
+                    <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}&q={{ q }}&estado={{ estado }}&conformado={{ conformado }}&hoja={{ hoja|urlencode }}&sucursal={{ sucursal|urlencode }}">&raquo;</a>
                 </li>
                 {% else %}
                 <li class="page-item disabled"><span class="page-link">&rsaquo;</span></li>

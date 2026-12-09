@@ -134,9 +134,16 @@
         </div>
     </div>
     <form class="row g-2 align-items-end px-3 px-lg-4 pb-3" method="get" aria-label="Filtros de hojas de ruta">
-        <div class="col-12 col-lg-7">
+        <div class="col-12 col-lg-4">
             <label class="form-label small fw-semibold text-secondary" for="tabla-q">Numero de entrega</label>
             <input id="tabla-q" type="text" class="form-control" name="q" placeholder="Ej: ER0010011838" value="{{ q }}" />
+        </div>
+        <div class="col-12 col-lg-3">
+            <label class="form-label small fw-semibold text-secondary" for="tabla-sucursal">Sucursal</label>
+            <select id="tabla-sucursal" class="form-select" name="sucursal">
+                <option value="">Todas</option>
+                {% for s in sucursales %}<option value="{{ s }}" {% if sucursal == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+            </select>
         </div>
         <div class="col-12 col-lg-5 d-grid d-lg-flex gap-2">
             {% if estado %}
@@ -147,9 +154,9 @@
         </div>
         <div class="col-12">
             <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Filtros rapidos por estado">
-                <a class="btn {% if not estado %}btn-dark{% else %}btn-outline-dark{% endif %}" href="/panel/{% if q %}?q={{ q|urlencode }}{% endif %}">Todas</a>
-                <a class="btn {% if estado == 'abierta' %}btn-dark{% else %}btn-outline-dark{% endif %}" href="/panel/?estado=abierta{% if q %}&q={{ q|urlencode }}{% endif %}">Abiertas</a>
-                <a class="btn {% if estado == 'cerrada' %}btn-dark{% else %}btn-outline-dark{% endif %}" href="/panel/?estado=cerrada{% if q %}&q={{ q|urlencode }}{% endif %}">Cerradas</a>
+                <a class="btn {% if not estado %}btn-dark{% else %}btn-outline-dark{% endif %}" href="/panel/?{% if q %}q={{ q|urlencode }}&{% endif %}{% if sucursal %}sucursal={{ sucursal|urlencode }}{% endif %}">Todas</a>
+                <a class="btn {% if estado == 'abierta' %}btn-dark{% else %}btn-outline-dark{% endif %}" href="/panel/?estado=abierta{% if q %}&q={{ q|urlencode }}{% endif %}{% if sucursal %}&sucursal={{ sucursal|urlencode }}{% endif %}">Abiertas</a>
+                <a class="btn {% if estado == 'cerrada' %}btn-dark{% else %}btn-outline-dark{% endif %}" href="/panel/?estado=cerrada{% if q %}&q={{ q|urlencode }}{% endif %}{% if sucursal %}&sucursal={{ sucursal|urlencode }}{% endif %}">Cerradas</a>
             </div>
         </div>
     </form>
@@ -160,6 +167,9 @@
         {% endif %}
         {% if q %}
             <input type="hidden" name="q" value="{{ q }}" />
+        {% endif %}
+        {% if sucursal %}
+            <input type="hidden" name="sucursal" value="{{ sucursal }}" />
         {% endif %}
         <div class="col-6 col-lg-3">
             <label class="form-label small fw-semibold text-secondary" for="export-desde">Exportar desde</label>
@@ -173,7 +183,7 @@
             <button class="btn btn-outline-success" type="submit">
                 <i class="bi bi-file-earmark-excel me-1"></i> Exportar listado
             </button>
-            <div class="small text-secondary">Respeta busqueda y estado; las fechas son opcionales.</div>
+            <div class="small text-secondary">Respeta busqueda, estado y sucursal; las fechas son opcionales.</div>
         </div>
     </form>
     {% endif %}
@@ -232,7 +242,7 @@
             <ul class="pagination pagination-sm mb-0">
                 <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
                     {% if page_obj.has_previous %}
-                        <a class="page-link" href="/panel/?page={{ page_obj.previous_page_number }}{% if estado %}&estado={{ estado|urlencode }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}">Anterior</a>
+                        <a class="page-link" href="/panel/?page={{ page_obj.previous_page_number }}{% if estado %}&estado={{ estado|urlencode }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}{% if sucursal %}&sucursal={{ sucursal|urlencode }}{% endif %}">Anterior</a>
                     {% else %}
                         <span class="page-link">Anterior</span>
                     {% endif %}
@@ -240,7 +250,7 @@
                 <li class="page-item disabled"><span class="page-link">{{ page_obj.number }}</span></li>
                 <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
                     {% if page_obj.has_next %}
-                        <a class="page-link" href="/panel/?page={{ page_obj.next_page_number }}{% if estado %}&estado={{ estado|urlencode }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}">Siguiente</a>
+                        <a class="page-link" href="/panel/?page={{ page_obj.next_page_number }}{% if estado %}&estado={{ estado|urlencode }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}{% if sucursal %}&sucursal={{ sucursal|urlencode }}{% endif %}">Siguiente</a>
                     {% else %}
                         <span class="page-link">Siguiente</span>
                     {% endif %}

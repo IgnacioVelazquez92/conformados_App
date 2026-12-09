@@ -47,6 +47,7 @@ from .services.authz import (
     user_can_access_empresa,
 )
 from .services.admin_ops import anular_hoja_ruta, cerrar_hoja_ruta, validar_evidencia as validar_evidencia_service
+from .services.control_conformados import sucursales_de_empresa
 from .services.conformados import registrar_evidencia, registrar_intento_acceso_portal, registrar_intento_no_entregado
 from .services.email_alerts import send_public_access_alert
 from .services.import_erp import import_hoja_desde_erp, obtener_hoja_desde_erp, resolver_tenant
@@ -125,6 +126,17 @@ def _scope_by_empresa(request: HttpRequest, queryset, field: str = "empresa"):
     return queryset.none()
 
 
+def _sucursal_param(request: HttpRequest) -> str:
+    """Filtro de sucursal (HojaRuta.sucursal) recibido por GET, igual que en la Torre y la bandeja."""
+    return request.GET.get("sucursal", "").strip()[:120]
+
+
+def _sucursales_opciones(request: HttpRequest) -> list[str]:
+    """Opciones del select de sucursal de la empresa activa (llamar despues de `_scope_by_empresa`)."""
+    empresa = getattr(request, "active_empresa", None)
+    return sucursales_de_empresa(empresa) if empresa else []
+
+
 def _get_scoped_hoja_or_404(request: HttpRequest, oid: str, empresa_slug: str = "") -> HojaRuta:
     if empresa_slug:
         empresas = get_user_empresas(request.user)
@@ -191,6 +203,7 @@ def _build_day_series(start_day: date, end_day: date, points: dict[str, int]) ->
 def _hojas_filtradas_context(request: HttpRequest, *, usar_fechas: bool = True) -> dict:
     estado = request.GET.get("estado", "").strip()
     q = request.GET.get("q", "").strip()
+    sucursal = _sucursal_param(request)
     today = timezone.localdate()
     desde = _parse_dashboard_date(request.GET.get("desde"), today - timedelta(days=29)) if usar_fechas else None
     hasta = _parse_dashboard_date(request.GET.get("hasta"), today) if usar_fechas else None
@@ -222,10 +235,14 @@ def _hojas_filtradas_context(request: HttpRequest, *, usar_fechas: bool = True) 
         hojas_qs = hojas_qs.filter(estado=estado)
     if q:
         hojas_qs = hojas_qs.filter(nro_entrega__icontains=q)
+    if sucursal:
+        hojas_qs = hojas_qs.filter(sucursal=sucursal)
 
     return {
         "estado": estado,
         "q": q,
+        "sucursal": sucursal,
+        "sucursales": _sucursales_opciones(request),
         "desde": desde,
         "hasta": hasta,
         "desde_dt": desde_dt,
@@ -669,6 +686,8 @@ def panel_home(request: HttpRequest) -> HttpResponse:
             "total_hojas": paginator.count,
             "estado": filtros["estado"],
             "q": filtros["q"],
+            "sucursal": filtros["sucursal"],
+            "sucursales": filtros["sucursales"],
             "estados": HojaRuta.Estado.choices,
             "can_import_pdf": can_import_pdf(request.user),
             "can_export_excel": can_import_pdf(request.user),
@@ -711,6 +730,8 @@ def dashboard(request: HttpRequest) -> HttpResponse:
         hojas_grafico_qs = hojas_grafico_qs.filter(estado=estado)
     if q:
         hojas_grafico_qs = hojas_grafico_qs.filter(nro_entrega__icontains=q)
+    if filtros["sucursal"]:
+        hojas_grafico_qs = hojas_grafico_qs.filter(sucursal=filtros["sucursal"])
     hojas_por_dia = {
         row["day"].isoformat(): row["total"]
         for row in hojas_grafico_qs.annotate(day=TruncDate("created_at")).values("day").annotate(total=Count("id"))
@@ -736,6 +757,8 @@ def dashboard(request: HttpRequest) -> HttpResponse:
         {
             "estado": estado,
             "q": q,
+            "sucursal": filtros["sucursal"],
+            "sucursales": filtros["sucursales"],
             "desde": desde.isoformat(),
             "hasta": hasta.isoformat(),
             "estados": HojaRuta.Estado.choices,
@@ -920,11 +943,14 @@ def panel_evidencias(request: HttpRequest) -> HttpResponse:
 
     remito_q = request.GET.get("remito", "").strip()
     estado = request.GET.get("estado", "").strip()
+    sucursal = _sucursal_param(request)
 
     evidencias_qs = _scope_by_empresa(
         request,
         Evidencia.objects.select_related("empresa", "hoja_ruta", "remito").order_by("-fecha_carga"),
     )
+    if sucursal:
+        evidencias_qs = evidencias_qs.filter(hoja_ruta__sucursal=sucursal)
     if remito_q:
         evidencias_qs = evidencias_qs.filter(remito__numero__icontains=remito_q)
     if estado:
@@ -941,6 +967,8 @@ def panel_evidencias(request: HttpRequest) -> HttpResponse:
             "page_obj": page_obj,
             "remito": remito_q,
             "estado": estado,
+            "sucursal": sucursal,
+            "sucursales": _sucursales_opciones(request),
             "estados": Evidencia.EstadoValidacion.choices,
         },
     )
@@ -956,6 +984,7 @@ def panel_auditoria_remitos(request: HttpRequest) -> HttpResponse:
     estado = request.GET.get("estado", "").strip()
     conformado = request.GET.get("conformado", "").strip()
     hoja = request.GET.get("hoja", "").strip()
+    sucursal = _sucursal_param(request)
 
     remitos_qs = (
         _scope_by_empresa(request, Remito.objects.select_related("empresa", "hoja_ruta"))
@@ -979,6 +1008,8 @@ def panel_auditoria_remitos(request: HttpRequest) -> HttpResponse:
         remitos_qs = remitos_qs.filter(estado=estado)
     if hoja:
         remitos_qs = remitos_qs.filter(hoja_ruta__nro_entrega__icontains=hoja)
+    if sucursal:
+        remitos_qs = remitos_qs.filter(hoja_ruta__sucursal=sucursal)
     if conformado == "si":
         remitos_qs = remitos_qs.filter(evidencias_total__gt=0)
     elif conformado == "no":
@@ -997,6 +1028,8 @@ def panel_auditoria_remitos(request: HttpRequest) -> HttpResponse:
             "estado": estado,
             "conformado": conformado,
             "hoja": hoja,
+            "sucursal": sucursal,
+            "sucursales": _sucursales_opciones(request),
             "estados": Remito.Estado.choices,
             "conformados": (("", "Todos"), ("si", "Con conformado"), ("no", "Sin conformado")),
         },
@@ -1438,6 +1471,9 @@ def panel_exportar_excel(request: HttpRequest) -> HttpResponse:
         hojas = hojas.filter(estado=estado)
     if q:
         hojas = hojas.filter(nro_entrega__icontains=q)
+    sucursal = _sucursal_param(request)
+    if sucursal:
+        hojas = hojas.filter(sucursal=sucursal)
 
     wb = Workbook()
     ws = wb.active
