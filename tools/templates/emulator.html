@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo del emulador</title><link href="/static/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet"></head>
+<body class="bg-light"><main class="container py-4">
+<div class="alert alert-warning"><strong>DEMO LOCAL · DATOS DE PRUEBA</strong><br>Sin conexión a Railway ni al ERP real. Al cerrar el servidor se borra la demo.</div>
+<h1 class="h3">Revisión de conformados de prueba</h1>
+<p>En la app: empresa DEMO, remito <strong>00009-00028315</strong> o <strong>00009-00028316</strong>. Elegí la foto <code>conformado-demo.jpg</code> de Imágenes.</p>
+<p>Después de cambiar el estado, abrí Mis envíos y tocá Actualizar para ver el resultado y probar el aviso local.</p>
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+{% for evidencia in evidencias %}
+<section class="card mb-3"><div class="card-body">
+<h2 class="h5">{{ evidencia.remito.numero }} · {{ evidencia.get_estado_validacion_display }}</h2>
+<a href="/demo/evidencias/{{ evidencia.pk }}/" target="_blank">Ver foto recibida</a>
+<form method="post" class="row g-2 mt-2">{% csrf_token %}<input type="hidden" name="id" value="{{ evidencia.pk }}">
+<div class="col-12 col-md-3"><label class="form-label" for="estado-{{ evidencia.pk }}">Estado</label><select class="form-select" name="estado" id="estado-{{ evidencia.pk }}"><option value="validada">Validada</option><option value="observada">Observada</option><option value="rechazada">Rechazada</option></select></div>
+<div class="col-12 col-md-6"><label class="form-label" for="comentario-{{ evidencia.pk }}">Comentario / motivo</label><input class="form-control" name="comentario" id="comentario-{{ evidencia.pk }}" placeholder="Ejemplo: foto borrosa (prueba)"></div>
+<div class="col-12 col-md-3 d-flex align-items-end"><button class="btn btn-primary w-100">Guardar estado</button></div></form>
+</div></section>
+{% empty %}<div class="card"><div class="card-body">Todavía no se recibió una foto. Cargala desde el emulador y actualizá esta página.</div></div>{% endfor %}
+</main></body></html>

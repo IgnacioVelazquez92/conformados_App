@@ -1,12 +1,16 @@
-<section class="brand-card bg-white p-4 mt-3">
+<section class="brand-card bg-white p-3 p-lg-4 mt-3">
     <h2 class="h5 mb-3">Previsualizacion detectada</h2>
+    {# Chofer, flete y acompanante solo se muestran si el transporte es propio (con terceros no se mantienen esos datos). #}
+    {% with tipo_transporte=preview.transporte_tipo|lower %}
     <div class="row g-3 mb-3">
         <div class="col-12 col-md-6 col-lg-4"><strong>OID:</strong> {{ preview.oid }}</div>
         <div class="col-12 col-md-6 col-lg-4"><strong>Nro entrega:</strong> {{ preview.nro_entrega }}</div>
         <div class="col-12 col-md-6 col-lg-4"><strong>Fecha:</strong> {{ preview.fecha|date:"d/m/Y" }}</div>
+        {% if "propio" in tipo_transporte and "tercero" not in tipo_transporte %}
         <div class="col-12 col-md-6 col-lg-4"><strong>Chofer:</strong> {{ preview.chofer|default:"-" }}</div>
         <div class="col-12 col-md-6 col-lg-4"><strong>Flete:</strong> {{ preview.flete|default:"-" }}</div>
         <div class="col-12 col-md-6 col-lg-4"><strong>Acompanante:</strong> {{ preview.acompanante|default:"-" }}</div>
+        {% endif %}
         <div class="col-12 col-md-6 col-lg-4"><strong>Transporte:</strong> {{ preview.transporte|default:"-" }}</div>
         <div class="col-12 col-md-6 col-lg-4"><strong>Tipo transporte:</strong> {{ preview.transporte_tipo|default:"-" }}</div>
         {% if preview.sucursal or preview.deposito %}
@@ -14,10 +18,11 @@
         <div class="col-12 col-md-6 col-lg-4"><strong>Deposito de origen:</strong> {{ preview.deposito|default:"-" }}</div>
         {% endif %}
     </div>
+    {% endwith %}
 
     <div class="table-responsive">
-        <table class="table table-sm align-middle">
-            <thead>
+        <table class="table table-sm table-hover align-middle">
+            <thead class="table-light">
                 <tr>
                     <th>Remito</th>
                     <th>OID remito</th>
@@ -30,8 +35,8 @@
             <tbody>
                 {% for remito in preview.remitos %}
                 <tr>
-                    <td>{{ remito.numero }}</td>
-                    <td>{{ remito.remito_uid }}</td>
+                    <td class="text-nowrap">{{ remito.numero }}</td>
+                    <td class="small font-monospace text-nowrap">{{ remito.remito_uid }}</td>
                     <td>{{ remito.cliente }}</td>
                     <td>{{ remito.subcliente|default:"-" }}</td>
                     <td>{{ remito.direccion }}</td>

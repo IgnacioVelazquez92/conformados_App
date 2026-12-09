@@ -29,6 +29,7 @@ SELECT
     er.Oid                  AS OidEntregaReparto,
     er.Numero               AS NumeroEntregaReparto,
     er.FechaHora            AS FechaEntregaReparto,
+    er.Estado               AS EstadoEntregaReparto,
     CASE er.TransporteTipo
         WHEN 0 THEN 'Transporte Propio'
         WHEN 1 THEN 'Transporte de Terceros'
@@ -110,6 +111,17 @@ def buscar_hoja_por_numero(tenant: str, numero: str) -> list[dict[str, Any]]:
     Lista vacia si la hoja no existe.
     """
     sql = HOJA_POR_NUMERO_SQL.format(numero=normalizar_numero_hoja(numero))
+    return ejecutar_sql(tenant, sql).as_dicts()
+
+
+def buscar_hoja_por_oid(tenant: str, oid: str) -> list[dict[str, Any]]:
+    """Consulta una hoja por UUID validado, sin requerir importacion previa del QR."""
+    import uuid
+    try:
+        valor = str(uuid.UUID(oid))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ErpApiQueryError("OID de hoja invalido.") from exc
+    sql = HOJA_POR_NUMERO_SQL.replace("er.Numero = '{numero}'", f"er.Oid = '{valor}'")
     return ejecutar_sql(tenant, sql).as_dicts()
 
 

@@ -1,5 +1,15 @@
 # Estructura tecnica viva
 
+## Demo individual de emulador
+
+Inventario y recorrido en [prueba_emulador.md](prueba_emulador.md). `android-app/probar-emulador.ps1` inicia el entorno; `tools/emulator_backend.py` sirve la API con fixtures ERP y DB/storage en memoria; `tools/emulator_views.py`, `emulator_urls.py` y `tools/templates/emulator.html` permiten revisar las cargas. `config/settings/emulator.py` lo aisla de produccion. Android debug admite unicamente el loopback HTTP exacto mediante `IdentityStore.normalizeServer(...)`, `MainActivity.onCreate(...)`, BuildConfig y manifiesto/configuracion de red en `app/src/debug/`. Release exige HTTPS.
+
+## API Android (prototipo)
+
+`mobile_api/` implementa la API independiente para dispositivos, resolucion directa de remitos/hojas desde ERP, carga idempotente y consulta de envios. Inventario por archivo, clase y funcion en [estructura_api_android.md](estructura_api_android.md); contrato en [api_app_android.md](api_app_android.md).
+
+`config/settings/test.py` aisla las pruebas en memoria, sin Railway ni archivos definitivos. `config/settings/base.py` registra DRF y `mobile_api`; `config/urls.py` monta `/api/app/v1/` y la descarga publica del APK en `/app/` (ver `estructura_api_android.md`); `requirements.txt` incluye DRF. `tracking/services/erp_queries.py` agrega `buscar_hoja_por_oid(...)` y estado ERP; `build_parsed_from_erp_rows(...)` en `tracking/services/import_erp.py` conserva ese estado.
+
 ## manage.py
 
 Punto de entrada para comandos administrativos de Django.
@@ -65,7 +75,7 @@ Reglas de negocio del modulo Control de conformados: conformado fisico vs digita
 
 ## docs/requerimiento_app_android.md
 
-Requerimiento de la app Android (APK) para cargar conformados: alcance por version, flujos, escaneo de documento, cola sin conexion, avisos locales con vibracion al consultar estados en Railway, endpoints JSON necesarios en el backend, seguridad y decisiones abiertas. Requerimiento funcional; entorno Android independiente preparado en `android-app/`, aun sin funcionalidades ni endpoints de app en el backend.
+Requerimiento de la app Android (APK) para cargar conformados: alcance por version, flujos, escaneo de documento, cola sin conexion, avisos locales con vibracion al consultar estados en Railway, endpoints JSON necesarios en el backend, seguridad y decisiones abiertas. Prototipo implementado en `android-app/` y `mobile_api/`; escaneo directo con importacion ERP automatica, alternativa por hoja y avisos locales.
 
 ## docs/propuesta_multi_empresa.md
 
@@ -827,7 +837,7 @@ Todos los templates del proyecto deben ser responsive mobile-first.
 
 ## android-app/
 
-Proyecto Android independiente del backend Django, preparado sin funcionalidades, clases Kotlin ni pantallas. Usa Kotlin integrado con AGP, Jetpack Compose Material 3, SDK minimo 24 y objetivo 37. Bootstrap sigue reservado al frontend web existente.
+Prototipo Android independiente conectado a la API Django `mobile_api/`. Usa Kotlin, Compose Material 3, SDK minimo 24 y objetivo 37. Incluye remito directo, alternativa por hoja, captura/previsualizacion, cola Room/WorkManager, Mis envios y avisos locales. Bootstrap sigue reservado al frontend web existente.
 
 - `android-app/README.md`: instalacion, apertura en Android Studio, verificacion, alcance de avisos locales y pendientes de firma y API.
 - `android-app/docs/estructura.md`: inventario por archivo importante y responsabilidades de los paquetes reservados.
@@ -835,10 +845,10 @@ Proyecto Android independiente del backend Django, preparado sin funcionalidades
 - `android-app/gradle/libs.versions.toml`: versiones fijas de plugins y dependencias.
 - `android-app/gradlew`, `gradlew.bat`, `gradle/wrapper/`: arranque reproducible de Gradle con checksum de distribucion.
 - `android-app/app/build.gradle.kts`: modulo Android, SDKs, Compose, KSP y optimizacion release.
-- `android-app/app/src/main/AndroidManifest.xml`: permisos declarativos de camara, avisos locales y vibracion, HTTPS y backups deshabilitados; sin launcher.
+- `android-app/app/src/main/AndroidManifest.xml`: Application/Activity inicial, FileProvider, permisos de camara/avisos/vibracion, HTTPS y backups deshabilitados.
 - `android-app/app/src/main/res/values/strings.xml`: nombre inicial de la app.
 - `android-app/app/src/main/res/xml/data_extraction_rules.xml`: excluye backups y transferencias de datos en Android 12+.
 - `android-app/app/proguard-rules.pro`: reserva de reglas R8 especificas.
 - `android-app/local.properties.example`, `.gitignore`: referencia SDK e ignorados locales.
 
-No se implementaron los endpoints propuestos en el requerimiento. La cola Room futura es temporal en el dispositivo; PostgreSQL y el bucket siguen siendo los destinos del servidor.
+La API implementada y el inventario de funciones/clases estan en `docs/api_app_android.md`, `docs/estructura_api_android.md` y `android-app/docs/estructura.md`. La cola Room es temporal en el dispositivo; PostgreSQL y el bucket siguen siendo los destinos del servidor. Requiere desplegar backend y migracion `mobile_api.0001` antes de probar el APK contra Railway.

@@ -34,9 +34,11 @@
         <div class="col-12 col-md-6 col-lg-4"><strong>OID:</strong> {{ preview.oid }}</div>
         <div class="col-12 col-md-6 col-lg-4"><strong>Nro entrega:</strong> {{ preview.nro_entrega }}</div>
         <div class="col-12 col-md-6 col-lg-4"><strong>Fecha:</strong> {{ preview.fecha|date:"d/m/Y" }}</div>
+        {% with tipo_transporte=preview.transporte_tipo|lower %}{% if "propio" in tipo_transporte and "tercero" not in tipo_transporte %}
         <div class="col-12 col-md-6 col-lg-4"><strong>Chofer:</strong> {{ preview.chofer|default:"-" }}</div>
         <div class="col-12 col-md-6 col-lg-4"><strong>Flete:</strong> {{ preview.flete|default:"-" }}</div>
         <div class="col-12 col-md-6 col-lg-4"><strong>Acompanante:</strong> {{ preview.acompanante|default:"-" }}</div>
+        {% endif %}{% endwith %}
         <div class="col-12 col-md-6 col-lg-4"><strong>Transporte:</strong> {{ preview.transporte|default:"-" }}</div>
         <div class="col-12 col-md-6 col-lg-4"><strong>Tipo transporte:</strong> {{ preview.transporte_tipo|default:"-" }}</div>
     </div>

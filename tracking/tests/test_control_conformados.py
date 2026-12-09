@@ -186,7 +186,7 @@ class BandejaServicioTests(TestCase):
         self.assertIsNotNone(filas[mixto.numero]["digital_evidencia_id"])
 
     def test_sucursal_y_busqueda(self):
-        h1 = crear_hoja(self.empresa, "ER100", sucursal="TUCUMAN", chofer="PEREZ JUAN")
+        h1 = crear_hoja(self.empresa, "ER100", sucursal="TUCUMAN", transporte_tipo="Transporte Propio", chofer="PEREZ JUAN")
         h2 = crear_hoja(self.empresa, "ER200", sucursal="CORDOBA", chofer="LOPEZ")
         crear_remito(h1, "00009-00000001", cliente="ACME")
         crear_remito(h2, "00009-00000002", cliente="OTRO")

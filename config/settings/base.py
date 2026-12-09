@@ -17,6 +17,8 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "tracking",
+    "rest_framework",
+    "mobile_api",
 ]
 
 MIDDLEWARE = [

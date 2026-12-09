@@ -81,7 +81,7 @@ Validada el 2026-12-07 contra pharma con las hojas `ER0010017634` (5 remitos) y 
 
 Vínculo hoja a remito fiscal: tabla intermedia `RemitoFacturacionFiscalRemitoFacturacionFiscals_EntregaRepartoEntregaRepartoes` (`EntregaRepartoes` = hoja, `RemitoFacturacionFiscals` = remito). El camino por `EntregaRepartoDetalle.RemitoFacturacionFiscalDetalle` da los mismos remitos pero repite uno por línea de detalle, y `rff.EntregaRepartoDetalle = erd.Oid` no devuelve nada.
 
-Campos que la query todavía no trae y que el modelo actual no guarda: `fecha_envio`, `estado` de la hoja (0 En proceso, 2 Cerrado, 3 Anulado, 7 En tránsito), `sucursal` y nota de venta.
+La query actual tambien trae sucursal, deposito, nota de venta y `EstadoEntregaReparto` (0 En proceso, 2 Cerrado, 3 Anulado, 7 En transito). El parser conserva este ultimo como `estado_erp` para impedir importar hojas anuladas desde la app; no reemplaza el estado operativo local. Sigue pendiente `fecha_envio` por remito. `buscar_hoja_por_oid(...)` reutiliza la query con UUID validado para abrir el QR de una hoja aun no importada.
 
 ### Codificación de caracteres
 
@@ -126,7 +126,7 @@ Cambios previstos, en orden:
 1. **Cliente de la API** — HECHO. `tracking/services/erp_client.py` (transporte con biblioteca estándar, sin dependencias nuevas) y `tracking/services/erp_queries.py` (SQL y validación del número). Tests en `tracking/tests/test_erp_client.py` (se corren con `python -m unittest tracking.tests.test_erp_client`).
 2. **Importación de HDR por consulta** — HECHO (`tracking/services/import_erp.py`, vista `panel_importar_erp`, migración `0013`). Servicio que arma el mismo dict que producen `parse_hoja_ruta_pdf` / `parse_csv_file` y lo entrega a `_import_parsed_hoja` (`tracking/services/import_pdf.py`). Se reutilizan eventos de trazabilidad, estado `ANULADA` y unicidad `(empresa, oid)`. El PDF y el CSV quedan como respaldo.
 3. **Retiro por sucursal** — PENDIENTE (los retiros sin hoja se informan en la recepcion fisica pero no se registran). Hoy todo `Remito` cuelga de una `HojaRuta` obligatoria. Camino recomendado: `HojaRuta` sintética de tipo "retiro" por sucursal/día, generada desde remitos con `FechaRetirado` y sin HDR. Alternativa más limpia pero más invasiva: hacer la hoja opcional en `Remito`.
-4. **App móvil para conductores** — requiere una API JSON con autenticación por token en este proyecto (hoy el portal es web con links por `oid`). Para la foto "tipo CamScanner": PWA con recorte en navegador o app Expo con detección de bordes. Se decide después de los puntos 1–3.
+4. **App Android para conductores** - prototipo Kotlin/Compose en `android-app/`, con API propia DRF en `mobile_api/`. Resuelve remito directo usando las consultas existentes, importa su hoja automaticamente si falta, sin registrar recepcion fisica. Alternativa por hoja, captura documental y cola local. Contrato en `docs/api_app_android.md`. Retiros sin hoja siguen pendientes.
 
 Antes del punto 2 conviene agregar tests mínimos al importador, porque hoy el repo no tiene.
 

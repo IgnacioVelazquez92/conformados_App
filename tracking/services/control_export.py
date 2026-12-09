@@ -74,8 +74,8 @@ def _fila_excel(remito: Remito, empresa: Empresa, hoy: date) -> list:
         hoja.deposito,
         fila["transporte"]["label"],
         fila["transporte"]["empresa"],
-        hoja.chofer,
-        hoja.flete,
+        fila["chofer"],  # solo transporte propio
+        fila["flete"],
         remito.nota_venta,
         hoja.fecha,
         fila["fecha_limite"],

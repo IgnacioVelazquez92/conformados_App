@@ -199,6 +199,17 @@ def transporte_para_mostrar(transporte_tipo: str | None, transporte: str | None)
     return {"categoria": categoria, "label": (transporte_tipo or "").strip(), "empresa": ""}
 
 
+def chofer_vehiculo_para_mostrar(transporte_tipo: str | None, chofer: str | None, flete: str | None) -> dict:
+    """Chofer y vehiculo (flete) a mostrar/exportar: SOLO si el transporte es propio.
+
+    Con terceros o tipo indeterminado devuelve vacios: no se muestran personas ni vehiculos de empresas ajenas
+    (no se pueden mantener). Es solo regla de presentacion: los datos guardados en la hoja no se tocan.
+    """
+    if categoria_transporte(transporte_tipo) != TRANSPORTE_PROPIO:
+        return {"chofer": "", "flete": ""}
+    return {"chofer": (chofer or "").strip(), "flete": (flete or "").strip()}
+
+
 def q_transporte(grupo: str) -> Q:
     """Condicion SQL equivalente a `GRUPO_TRANSPORTE == grupo` (terceros tiene prioridad sobre propio)."""
     tercero = Q(hoja_ruta__transporte_tipo__icontains="tercero")
@@ -288,7 +299,8 @@ def remitos_de_control(
             | Q(cliente__icontains=filtros.q)
             | Q(nota_venta__icontains=filtros.q)
             | Q(hoja_ruta__nro_entrega__icontains=filtros.q)
-            | Q(hoja_ruta__chofer__icontains=filtros.q)
+            # El chofer solo es buscable si la hoja es de transporte propio (igual que lo que muestra la bandeja).
+            | (Q(hoja_ruta__chofer__icontains=filtros.q) & q_transporte(TRANSPORTE_PROPIO))
         )
 
     if para_agregar:
@@ -323,6 +335,7 @@ def armar_fila(remito: Remito, empresa: Empresa, hoy: date) -> dict:
     digital = getattr(remito, "digital_estado", None) or DIGITAL_SIN_EVIDENCIA
     return {
         "transporte": transporte_para_mostrar(hoja.transporte_tipo, hoja.transporte),
+        **chofer_vehiculo_para_mostrar(hoja.transporte_tipo, hoja.chofer, hoja.flete),
         "remito": remito,
         "hoja": hoja,
         "recibido": recibido,

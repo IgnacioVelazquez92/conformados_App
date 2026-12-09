@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from django.db.models import (
     Avg,
     Case,
+    CharField,
     Count,
     DateField,
     DurationField,
@@ -34,6 +35,7 @@ from tracking.services.control_conformados import (
     GRUPO_TRANSPORTE,
     TRANSPORTE_FILTROS,
     TRANSPORTE_LABELS,
+    TRANSPORTE_PROPIO,
     TRANSPORTE_TERCEROS,
     FiltrosControl,
     q_alerta,
@@ -160,19 +162,24 @@ def calcular_torre(empresa: Empresa, filtros: FiltrosControl, hoy: date) -> dict
         fila["etiqueta"] = TRANSPORTE_LABELS.get(fila["grupo"], fila["grupo"])
         por_tipo.append(_completar(fila))
 
+    # Detalle por transporte: terceros se agrupan solo por empresa; propio por chofer y vehiculo; sin dato solo por tipo.
+    # (No se listan choferes ni vehiculos de terceros: es imposible mantenerlos.)
     por_transporte = []
     for fila in (
-        qs.annotate(grupo=GRUPO_TRANSPORTE)
-        .values("grupo", "hoja_ruta__transporte", "hoja_ruta__flete", "hoja_ruta__chofer")
+        qs.annotate(
+            grupo=GRUPO_TRANSPORTE,
+            empresa_vis=Case(When(grupo=TRANSPORTE_TERCEROS, then=F("hoja_ruta__transporte")), default=Value(""), output_field=CharField()),
+            chofer_vis=Case(When(grupo=TRANSPORTE_PROPIO, then=F("hoja_ruta__chofer")), default=Value(""), output_field=CharField()),
+            flete_vis=Case(When(grupo=TRANSPORTE_PROPIO, then=F("hoja_ruta__flete")), default=Value(""), output_field=CharField()),
+        )
+        .values("grupo", "empresa_vis", "flete_vis", "chofer_vis")
         .annotate(**metricas)
-        .order_by("-total", "grupo", "hoja_ruta__transporte", "hoja_ruta__flete", "hoja_ruta__chofer")[:MAX_FILAS_TRANSPORTE]
+        .order_by("-total", "grupo", "empresa_vis", "flete_vis", "chofer_vis")[:MAX_FILAS_TRANSPORTE]
     ):
         fila["etiqueta"] = TRANSPORTE_LABELS.get(fila["grupo"], fila["grupo"])
-        # Igual que la bandeja: la empresa transportista solo aplica a terceros.
-        empresa_transporte = fila.pop("hoja_ruta__transporte")
-        fila["transporte"] = (empresa_transporte or "-") if fila["grupo"] == TRANSPORTE_TERCEROS else "-"
-        fila["flete"] = fila.pop("hoja_ruta__flete") or "-"
-        fila["chofer"] = fila.pop("hoja_ruta__chofer") or "-"
+        fila["transporte"] = fila.pop("empresa_vis") or "-"
+        fila["flete"] = fila.pop("flete_vis") or "-"
+        fila["chofer"] = fila.pop("chofer_vis") or "-"
         por_transporte.append(_completar(fila))
 
     return {"kpis": kpis, "meses": meses, "sucursales": sucursales, "por_tipo": por_tipo, "por_transporte": por_transporte}

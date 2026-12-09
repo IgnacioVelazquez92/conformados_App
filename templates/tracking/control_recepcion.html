@@ -4,8 +4,10 @@
 {% block title %}Recepcion fisica de remitos{% endblock %}
 
 {% block content %}
+<div class="row justify-content-center">
+<div class="col-12 col-lg-9 col-xl-7">
 <section class="brand-card bg-white p-3 p-lg-4 mb-3">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
         <div>
             <h1 class="h4 mb-1">Recepcion fisica de remitos</h1>
             <p class="text-secondary mb-0">Escanea o escribi el remito que volvio al deposito ({{ empresa.name }}). No modifica el conformado digital.</p>
@@ -17,7 +19,7 @@
         {% csrf_token %}
         <label class="form-label fw-semibold" for="codigo">Numero de remito o QR</label>
         <div class="input-group input-group-lg mb-2">
-            <input id="codigo" name="codigo" type="text" class="form-control" value="{{ codigo }}" placeholder="00009-00022221" autocomplete="off" autocapitalize="off" autofocus inputmode="text">
+            <input id="codigo" name="codigo" type="text" class="form-control text-center fw-semibold" value="{{ codigo }}" placeholder="00009-00022221" autocomplete="off" autocapitalize="off" autofocus inputmode="text">
             <button class="btn btn-success" type="submit"><i class="bi bi-check2-circle me-1"></i>Recibir</button>
             <button class="btn btn-outline-secondary" type="button" id="startScannerBtn" title="Usar camara"><i class="bi bi-camera"></i></button>
         </div>
@@ -28,9 +30,9 @@
         </details>
         <div id="scannerWrap" class="d-none mt-2">
             <video id="scannerVideo" class="w-100 rounded" playsinline muted></video>
-            <div class="d-flex gap-2 mt-2">
+            <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
                 <button type="button" class="btn btn-outline-danger btn-sm" id="stopScannerBtn">Cerrar camara</button>
-                <span class="small text-secondary align-self-center" id="scannerMsg"></span>
+                <span class="small text-secondary" id="scannerMsg"></span>
             </div>
         </div>
     </form>
@@ -41,7 +43,7 @@
     {% if resultado.tipo == "recibido" or resultado.tipo == "ya_recibido" %}
         {% with fila=resultado.fila %}
         <div class="card border-{% if resultado.tipo == 'recibido' %}success{% else %}warning{% endif %}">
-            <div class="card-header bg-{% if resultado.tipo == 'recibido' %}success text-white{% else %}warning{% endif %} fw-semibold">
+            <div class="card-header bg-{% if resultado.tipo == 'recibido' %}success text-white{% else %}warning{% endif %} fw-semibold fs-5">
                 {% if resultado.tipo == "recibido" %}<i class="bi bi-check-circle me-1"></i>Remito {{ fila.remito.numero }} recibido
                 {% else %}<i class="bi bi-exclamation-triangle me-1"></i>Remito {{ fila.remito.numero }} ya estaba recibido{% endif %}
             </div>
@@ -52,21 +54,21 @@
                 {% for aviso in resultado.avisos %}
                 <div class="alert alert-warning py-2 small">{{ aviso }}</div>
                 {% endfor %}
-                <div class="row g-2">
-                    <div class="col-12 col-md-6"><strong>Cliente:</strong> {{ fila.remito.cliente }}</div>
-                    <div class="col-12 col-md-6"><strong>Direccion:</strong> {{ fila.remito.direccion }}</div>
-                    <div class="col-6 col-md-3"><strong>Hoja:</strong> {{ fila.hoja.nro_entrega }}</div>
-                    <div class="col-6 col-md-3"><strong>Despacho:</strong> {{ fila.hoja.fecha|date:"d/m/Y" }}</div>
+                <div class="row g-3">
+                    <div class="col-12 col-md-6 fs-6"><strong>Cliente:</strong> {{ fila.remito.cliente }}</div>
+                    <div class="col-12 col-md-6 fs-6"><strong>Direccion:</strong> {{ fila.remito.direccion }}</div>
+                    <div class="col-6 col-md-4"><strong>Hoja:</strong> {{ fila.hoja.nro_entrega }}</div>
+                    <div class="col-6 col-md-4"><strong>Despacho:</strong> {{ fila.hoja.fecha|date:"d/m/Y" }}</div>
+                    <div class="col-6 col-md-4"><strong>Dias:</strong> {{ fila.dias|default_if_none:"-" }}</div>
                     <div class="col-12 col-md-6"><strong>Sucursal / deposito:</strong> {{ fila.hoja.sucursal|default:"-" }}{% if fila.hoja.deposito %} / {{ fila.hoja.deposito }}{% endif %}</div>
                     <div class="col-12 col-md-6"><strong>Recibido:</strong> {{ fila.remito.recepcion_fisica_at|date:"d/m/Y H:i" }}{% if fila.remito.recepcion_fisica_por %} por {{ fila.remito.recepcion_fisica_por.username }}{% endif %}</div>
-                    <div class="col-6 col-md-3"><strong>Digital:</strong> {{ fila.digital_label }}</div>
-                    <div class="col-6 col-md-3"><strong>Dias:</strong> {{ fila.dias|default_if_none:"-" }}</div>
+                    <div class="col-6 col-md-4"><strong>Digital:</strong> {{ fila.digital_label }}</div>
                     {% if fila.remito.recepcion_fisica_obs %}<div class="col-12"><strong>Observacion:</strong> {{ fila.remito.recepcion_fisica_obs }}</div>{% endif %}
                 </div>
                 {% if resultado.coincidencias > 1 and not resultado.aviso_importacion %}
                 <div class="alert alert-warning mt-3 mb-0 py-2 small">Este numero de remito figura en {{ resultado.coincidencias }} hojas; se uso el pendiente de la hoja mas reciente.</div>
                 {% endif %}
-                <div class="mt-3">{% include "tracking/_control_acciones.html" %}</div>
+                <div class="mt-3 pt-3 border-top">{% include "tracking/_control_acciones.html" %}</div>
             </div>
         </div>
         {% endwith %}
@@ -82,7 +84,7 @@
     <div class="p-3 border-bottom fw-semibold">Mis ultimas recepciones</div>
     <ul class="list-group list-group-flush">
         {% for r in ultimos %}
-        <li class="list-group-item d-flex justify-content-between flex-wrap gap-1">
+        <li class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-1">
             <span>{{ r.numero }} <span class="text-secondary small">· {{ r.cliente }} · {{ r.hoja_ruta.nro_entrega }}</span></span>
             <span class="text-secondary small">{{ r.recepcion_fisica_at|date:"d/m/Y H:i" }}</span>
         </li>
@@ -91,6 +93,8 @@
         {% endfor %}
     </ul>
 </section>
+</div>
+</div>
 
 <script src="{% static 'vendor/jsqr/jsQR.js' %}"></script>
 <script>

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load l10n %}
 
 {% block title %}Torre de control{% endblock %}
 
@@ -25,7 +26,7 @@
                 · Fisico y digital son independientes: no se mezclan.
             </p>
         </div>
-        <div class="d-flex flex-wrap gap-2 d-print-none">
+        <div class="d-flex flex-wrap gap-2 align-items-center d-print-none">
             <button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimir / PDF</button>
             <a class="btn btn-outline-success" href="{% url 'panel-control-torre-exportar' %}{% if querystring %}?{{ querystring }}{% endif %}"><i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel</a>
             <a class="btn btn-outline-secondary" href="{% url 'panel-control-conformados' %}">Bandeja</a>
@@ -60,21 +61,21 @@
                 {% for value, label in fisico_choices %}<option value="{{ value }}" {% if filtros.fisico == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
             </select>
         </div>
-        <div class="col-6 col-lg-2 d-grid d-lg-flex gap-2">
+        <div class="col-12 col-lg-2 d-flex gap-2">
             <button class="btn btn-primary flex-fill" type="submit">Aplicar</button>
             <a class="btn btn-outline-secondary flex-fill" href="{% url 'panel-control-torre' %}">Limpiar</a>
         </div>
     </form>
 </section>
 
-<section class="row g-2 mb-3">
-    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">Remitos totales</div><div class="fs-3 fw-bold">{{ k.total }}</div></div></div></div>
-    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">Hojas unicas</div><div class="fs-3 fw-bold">{{ k.hojas }}</div></div></div></div>
-    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">Pendientes de recepcion fisica</div><div class="fs-3 fw-bold">{{ k.pendientes }}</div></div></div></div>
-    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100 border-danger"><div class="card-body py-2"><div class="small text-secondary">En alerta</div><div class="fs-3 fw-bold text-danger">{{ k.alertas }}</div></div></div></div>
-    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">Demora promedio</div><div class="fs-3 fw-bold">{% if k.demora is None %}-{% else %}{{ k.demora }} d{% endif %}</div></div></div></div>
+<section class="row g-3 mb-3">
+    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body py-3"><div class="small text-secondary">Remitos totales</div><div class="fs-3 fw-bold">{{ k.total }}</div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body py-3"><div class="small text-secondary">Hojas unicas</div><div class="fs-3 fw-bold">{{ k.hojas }}</div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body py-3"><div class="small text-secondary">Pendientes de recepcion fisica</div><div class="fs-3 fw-bold">{{ k.pendientes }}</div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100 border-danger"><div class="card-body py-3"><div class="small text-secondary">En alerta</div><div class="fs-3 fw-bold text-danger">{{ k.alertas }}</div></div></div></div>
+    <div class="col-6 col-md-4 col-xl-2"><div class="card h-100"><div class="card-body py-3"><div class="small text-secondary">Demora promedio</div><div class="fs-3 fw-bold">{% if k.demora is None %}-{% else %}{{ k.demora }} d{% endif %}</div></div></div></div>
     <div class="col-6 col-md-4 col-xl-2">
-        <div class="card h-100"><div class="card-body py-2">
+        <div class="card h-100"><div class="card-body py-3">
             <div class="small text-secondary">Recibidos fisicamente</div><div class="fs-4 fw-bold text-success">{{ k.pct_fisico }}%</div>
             <div class="small text-secondary">Digital validado</div><div class="fs-4 fw-bold text-primary">{{ k.pct_digital }}%</div>
         </div></div>
@@ -83,27 +84,39 @@
 
 <section class="brand-card bg-white p-3 p-lg-4 mb-3">
     <h2 class="h6 mb-3">Alertas (sin recepcion fisica)</h2>
-    <div class="d-flex flex-wrap gap-3">
+    <div class="d-flex flex-wrap gap-3 align-items-center">
         <a class="text-decoration-none" href="{% url 'panel-control-conformados' %}?alerta=vencido"><span class="badge text-bg-danger fs-6">SIN CONFORMAR {{ k.sin_conformar }}</span></a>
         <a class="text-decoration-none" href="{% url 'panel-control-conformados' %}?alerta=por_vencer"><span class="badge text-bg-warning text-dark fs-6">CONSULTAR {{ k.consultar }}</span></a>
-        <span class="text-secondary small align-self-center">Plazo: {{ empresa.dias_vencimiento_conformado }} dia{{ empresa.dias_vencimiento_conformado|pluralize }} desde el despacho; aviso {{ empresa.dias_aviso_consulta }} dia{{ empresa.dias_aviso_consulta|pluralize }} antes. Los enlaces abren la bandeja sin los otros filtros de la torre.</span>
+        <span class="text-secondary small">Plazo: {{ empresa.dias_vencimiento_conformado }} dia{{ empresa.dias_vencimiento_conformado|pluralize }} desde el despacho; aviso {{ empresa.dias_aviso_consulta }} dia{{ empresa.dias_aviso_consulta|pluralize }} antes. Los enlaces abren la bandeja sin los otros filtros de la torre.</span>
     </div>
 </section>
 
-<section class="brand-card bg-white p-3 p-lg-4 mb-3">
+<div class="row g-3 mb-3">
+<div class="col-12 col-xl-7">
+<section class="brand-card bg-white p-3 p-lg-4 h-100">
     <h2 class="h6 mb-1">Propio vs terceros</h2>
     <p class="text-secondary small mb-3">Comparacion del retorno de conformados segun el tipo de transporte (evidencia para negociar convenios con terceros).</p>
     <div class="table-responsive">
         <table class="table table-sm align-middle mb-0">
-            <thead class="table-light"><tr><th>Tipo</th><th class="text-end">Remitos</th><th style="min-width:160px">% recibido fisico</th><th style="min-width:160px">% digital validado</th><th class="text-end">Demora prom.</th><th class="text-end">En alerta</th></tr></thead>
+            <thead class="table-light"><tr><th>Tipo</th><th class="text-end">Remitos</th><th style="min-width:140px">% recibido fisico</th><th style="min-width:140px">% digital validado</th><th class="text-end text-nowrap">Demora prom.</th><th class="text-end text-nowrap">En alerta</th></tr></thead>
             <tbody>
             {% for f in torre.por_tipo %}
                 <tr>
                     <td class="fw-semibold">{{ f.etiqueta }}</td>
                     <td class="text-end">{{ f.total }}</td>
-                    <td><div class="progress" role="progressbar" aria-valuenow="{{ f.pct_fisico }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-success" style="width: {{ f.pct_fisico }}%">{{ f.pct_fisico }}%</div></div></td>
-                    <td><div class="progress" role="progressbar" aria-valuenow="{{ f.pct_digital }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-primary" style="width: {{ f.pct_digital }}%">{{ f.pct_digital }}%</div></div></td>
-                    <td class="text-end">{% if f.demora is None %}-{% else %}{{ f.demora }} d{% endif %}</td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="progress flex-grow-1" role="progressbar" aria-valuenow="{{ f.pct_fisico|unlocalize }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-success" style="width: {{ f.pct_fisico|unlocalize }}%"></div></div>
+                            <span class="small text-end" style="min-width: 3.2rem">{{ f.pct_fisico }}%</span>
+                        </div>
+                    </td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="progress flex-grow-1" role="progressbar" aria-valuenow="{{ f.pct_digital|unlocalize }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-primary" style="width: {{ f.pct_digital|unlocalize }}%"></div></div>
+                            <span class="small text-end" style="min-width: 3.2rem">{{ f.pct_digital }}%</span>
+                        </div>
+                    </td>
+                    <td class="text-end text-nowrap">{% if f.demora is None %}-{% else %}{{ f.demora }} d{% endif %}</td>
                     <td class="text-end">{{ f.alertas }}</td>
                 </tr>
             {% empty %}
@@ -113,38 +126,42 @@
         </table>
     </div>
 </section>
+</div>
 
-<section class="brand-card bg-white p-3 p-lg-4 mb-3">
+<div class="col-12 col-xl-5">
+<section class="brand-card bg-white p-3 p-lg-4 h-100">
     <h2 class="h6 mb-3">Volumen por mes de despacho</h2>
     {% for m in torre.meses %}
     <div class="row g-2 align-items-center mb-2">
-        <div class="col-3 col-md-2 small">{{ m.mes|date:"m/Y" }}</div>
-        <div class="col-9 col-md-7">
+        <div class="col-3 small fw-semibold">{{ m.mes|date:"m/Y" }}</div>
+        <div class="col-9">
             <div class="progress" style="height: 1.4rem" role="img" aria-label="{{ m.recibidos }} recibidos y {{ m.pendientes }} pendientes">
-                <div class="progress-bar bg-success" style="width: {{ m.ancho_recibidos }}%"></div>
-                <div class="progress-bar bg-secondary" style="width: {{ m.ancho_pendientes }}%"></div>
+                <div class="progress-bar bg-success" style="width: {{ m.ancho_recibidos|unlocalize }}%"></div>
+                <div class="progress-bar bg-secondary" style="width: {{ m.ancho_pendientes|unlocalize }}%"></div>
             </div>
         </div>
-        <div class="col-12 col-md-3 small text-secondary">{{ m.total }} remitos · <span class="text-success">{{ m.recibidos }} recibidos</span> · {{ m.pendientes }} pendientes</div>
+        <div class="col-12 small text-secondary text-end">{{ m.total }} remitos · <span class="text-success">{{ m.recibidos }} recibidos</span> · {{ m.pendientes }} pendientes</div>
     </div>
     {% empty %}
     <div class="text-secondary">Sin datos para los filtros elegidos.</div>
     {% endfor %}
     <div class="small text-secondary mt-2"><span class="badge text-bg-success">&nbsp;</span> recibidos &nbsp; <span class="badge text-bg-secondary">&nbsp;</span> pendientes</div>
 </section>
+</div>
+</div>
 
 <section class="brand-card bg-white p-0 overflow-hidden mb-3">
     <div class="p-3 border-bottom fw-semibold">Resumen por sucursal y deposito</div>
     <div class="table-responsive">
         <table class="table table-sm table-hover align-middle mb-0">
-            <thead class="table-light"><tr><th>Sucursal</th><th>Deposito</th><th class="text-end">Remitos</th><th class="text-end">Recibidos</th><th class="text-end">% fisico</th><th class="text-end">Digital validado</th><th class="text-end">% digital</th><th class="text-end">Demora prom.</th><th class="text-end">En alerta</th></tr></thead>
+            <thead class="table-light"><tr><th>Sucursal</th><th>Deposito</th><th class="text-end">Remitos</th><th class="text-end">Recibidos</th><th class="text-end">% fisico</th><th class="text-end">Digital validado</th><th class="text-end">% digital</th><th class="text-end text-nowrap">Demora prom.</th><th class="text-end text-nowrap">En alerta</th></tr></thead>
             <tbody>
             {% for f in torre.sucursales %}
                 <tr>
                     <td>{{ f.sucursal }}</td><td>{{ f.deposito }}</td>
                     <td class="text-end">{{ f.total }}</td><td class="text-end">{{ f.recibidos }}</td><td class="text-end">{{ f.pct_fisico }}%</td>
                     <td class="text-end">{{ f.validados }}</td><td class="text-end">{{ f.pct_digital }}%</td>
-                    <td class="text-end">{% if f.demora is None %}-{% else %}{{ f.demora }} d{% endif %}</td>
+                    <td class="text-end text-nowrap">{% if f.demora is None %}-{% else %}{{ f.demora }} d{% endif %}</td>
                     <td class="text-end">{{ f.alertas }}</td>
                 </tr>
             {% empty %}
@@ -156,16 +173,19 @@
 </section>
 
 <section class="brand-card bg-white p-0 overflow-hidden mb-3">
-    <div class="p-3 border-bottom fw-semibold">Desempeno por transporte, chofer y vehiculo <span class="text-secondary fw-normal small">(los {{ torre.por_transporte|length }} con mas remitos)</span></div>
+    <div class="p-3 border-bottom fw-semibold">Desempeno por transporte <span class="text-secondary fw-normal small">(los {{ torre.por_transporte|length }} con mas remitos; chofer y vehiculo solo en transporte propio)</span></div>
     <div class="table-responsive">
         <table class="table table-sm table-hover align-middle mb-0">
-            <thead class="table-light"><tr><th>Tipo</th><th>Transporte (empresa)</th><th>Chofer</th><th>Vehiculo/flete</th><th class="text-end">Remitos</th><th class="text-end">% fisico</th><th class="text-end">% digital</th><th class="text-end">Demora prom.</th><th class="text-end">En alerta</th></tr></thead>
+            <thead class="table-light"><tr><th>Tipo</th><th>Transporte (empresa)</th><th>Chofer</th><th>Vehiculo/flete</th><th class="text-end">Remitos</th><th class="text-end">% fisico</th><th class="text-end">% digital</th><th class="text-end text-nowrap">Demora prom.</th><th class="text-end text-nowrap">En alerta</th></tr></thead>
             <tbody>
             {% for f in torre.por_transporte %}
                 <tr>
-                    <td>{{ f.etiqueta }}</td><td>{{ f.transporte }}</td><td>{{ f.chofer }}</td><td>{{ f.flete }}</td>
+                    <td>{{ f.etiqueta }}</td>
+                    <td{% if f.transporte == "-" %} class="text-secondary"{% endif %}>{{ f.transporte }}</td>
+                    <td{% if f.chofer == "-" %} class="text-secondary"{% endif %}>{{ f.chofer }}</td>
+                    <td{% if f.flete == "-" %} class="text-secondary"{% endif %}>{{ f.flete }}</td>
                     <td class="text-end">{{ f.total }}</td><td class="text-end">{{ f.pct_fisico }}%</td><td class="text-end">{{ f.pct_digital }}%</td>
-                    <td class="text-end">{% if f.demora is None %}-{% else %}{{ f.demora }} d{% endif %}</td>
+                    <td class="text-end text-nowrap">{% if f.demora is None %}-{% else %}{{ f.demora }} d{% endif %}</td>
                     <td class="text-end">{{ f.alertas }}</td>
                 </tr>
             {% empty %}

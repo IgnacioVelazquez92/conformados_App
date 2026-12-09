@@ -104,6 +104,7 @@ def build_parsed_from_erp_rows(filas: list[dict[str, Any]], *, nombre_empresa: s
 
     return {
         "oid": oid,
+        "estado_erp": primera.get("EstadoEntregaReparto"),
         "nro_entrega": _texto(primera.get("NumeroEntregaReparto")),
         "fecha": fecha,
         "transporte_tipo": _texto(primera.get("TipoTransporte")),

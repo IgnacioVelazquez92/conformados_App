@@ -17,7 +17,7 @@ Seguimiento de si cada remito volvio conformado. Todos los remitos existen desde
 - Dias transcurridos = (fecha de recepcion o hoy) - fecha de despacho.
 - Implementado en `tracking/services/control_conformados.py` (`calcular_alerta`); el filtro de alerta de la bandeja y los conteos de la Torre usan los mismos limites aplicados en SQL (`q_alerta`, una sola definicion; hay tests que verifican la coincidencia).
 - Nota de venta (`Remito.nota_venta`): viene solo del ERP (`RemitoFacturacion.NotaVenta -> NotaVenta.Numero`); es opcional y la importacion por PDF/CSV nunca la pisa con vacio. Se muestra en la bandeja (y se busca por ella), en la previsualizacion y en la exportacion.
-- Transporte: la bandeja muestra tipo de transporte, transporte (tercero), flete y chofer de la hoja.
+- Transporte: la bandeja muestra tipo de transporte y transporte (tercero); flete y chofer solo si el transporte es propio (ver "Chofer y vehiculo solo en transporte propio").
 - Las hojas cerradas siguen mostrandose; las hojas ANULADAS se excluyen. Se muestran todos los remitos, tengan o no evidencia.
 
 ## Permisos
@@ -50,7 +50,7 @@ Todo se limita a la empresa activa de la sesion; un remito de otra empresa no se
 
 ## Flujo del jefe
 
-1. Bandeja: por defecto "pendientes de recepcion"; filtros por fisico, digital, alerta, sucursal y texto (remito, nota de venta, cliente, HDR, chofer). "Exportar Excel" baja los remitos con los mismos filtros activos (HDR, remito, cliente, sucursal, deposito, transporte/flete/chofer, nota de venta, despacho, fecha limite, recepcion fisica y usuario, estado digital, alerta, dias, observaciones), sin limite de filas.
+1. Bandeja: por defecto "pendientes de recepcion"; filtros por fisico, digital, alerta, sucursal y texto (remito, nota de venta, cliente, HDR y chofer; el chofer solo se busca en hojas de transporte propio). "Exportar Excel" baja los remitos con los mismos filtros activos (HDR, remito, cliente, sucursal, deposito, tipo y empresa de transporte (chofer y vehiculo solo si es propio), nota de venta, despacho, fecha limite, recepcion fisica y usuario, estado digital, alerta, dias, observaciones), sin limite de filas.
 2. "Ver conformado" abre la evidencia mas relevante; el auditor tambien tiene "Detalle".
 3. "Revertir recepcion" (con motivo) deja el remito pendiente y crea el evento `reversion_recepcion`.
 
@@ -62,13 +62,25 @@ Pantalla para jefatura (`can_ver_torre`), siempre de la empresa activa. Todo se 
 - KPIs: remitos totales, hojas unicas, pendientes de recepcion fisica, en alerta (SIN CONFORMAR + CONSULTAR), demora promedio (dias transcurridos), y dos porcentajes SEPARADOS: % recibido fisicamente y % con conformado digital validado (fisico y digital no se mezclan).
 - Volumen por mes de despacho con barras recibidos vs pendientes (Bootstrap `progress`, sin librerias JS).
 - Resumen por sucursal y deposito (reemplaza "sede/puesto" de `main.py`): remitos, recibidos, digital validado, % de cada uno, demora y alertas.
-- Propio vs terceros (comparacion lado a lado, evidencia para negociar convenios con terceros) y desempeno por transporte/flete/chofer (los 50 con mas remitos).
+- Propio vs terceros (comparacion lado a lado, evidencia para negociar convenios con terceros) y desempeno por transporte (los 50 con mas remitos): terceros agrupados solo por empresa; propio por chofer y vehiculo; sin dato solo por tipo.
 - Conteo de alertas con enlace a la bandeja filtrada. El tipo de transporte sale de `HojaRuta.transporte_tipo` ("tercero" -> Terceros, "propio" -> Propio, otro -> Sin dato).
 - "Imprimir / PDF" usa `window.print()` con `@media print` minimo; "Exportar Excel" reutiliza la exportacion de la bandeja (detalle de remitos con los mismos filtros de la torre).
 
 ## Columnas de transporte
 
-La bandeja y el Excel separan el transporte (`control_conformados.transporte_para_mostrar`): si `transporte_tipo` contiene "tercero" (sin importar mayusculas) se muestra "Tercero" y la empresa (`HojaRuta.transporte`); si contiene "propio", "Propio" sin empresa; si no, el texto original o "-". Chofer y vehiculo (`flete`) van en otra columna (chofer arriba, vehiculo debajo en gris). El Excel trae "Tipo de transporte", "Transporte (empresa)", "Chofer" y "Vehiculo/flete"; la Torre usa el mismo criterio. En celular la bandeja oculta "Entrega estimada" y "Dias" (`d-none d-lg-table-cell`).
+La bandeja y el Excel separan el transporte (`control_conformados.transporte_para_mostrar`): si `transporte_tipo` contiene "tercero" (sin importar mayusculas) se muestra "Tercero" y la empresa (`HojaRuta.transporte`); si contiene "propio", "Propio" sin empresa; si no, el texto original o "-". Chofer y vehiculo (`flete`) van en otra columna (chofer arriba, vehiculo debajo en gris) y solo se muestran si el transporte es propio. El Excel trae "Tipo de transporte", "Transporte (empresa)", "Chofer" y "Vehiculo/flete" (estas dos vacias si no es propio); la Torre usa el mismo criterio. La bandeja usa un contenedor ancho (`brand-shell-wide`, bloques `shell_class`/`shell_class_main` de `base.html`); bajo 1400 px el limite y los dias se muestran debajo del despacho y en celular se ocultan (la tabla desplaza horizontalmente).
+
+### Chofer y vehiculo solo en transporte propio
+
+No se muestran choferes ni vehiculos de empresas de terceros (no se pueden mantener). La regla es solo de visualizacion, exportacion, agrupacion y busqueda: los datos importados (`HojaRuta.chofer`, `flete`, `acompanante`) no se modifican ni se borran, y la importacion no cambia.
+
+- Regla unica: `control_conformados.chofer_vehiculo_para_mostrar` (usa `categoria_transporte`): solo `propio` devuelve chofer y flete; terceros y sin dato devuelven vacio. `armar_fila` expone `chofer` y `flete` ya filtrados.
+- Bandeja: columna "Chofer / vehiculo" con un "-" tenue si no es propio; se mantienen el badge y la empresa del tercero.
+- Busqueda libre: `remitos_de_control` solo coincide con `hoja_ruta.chofer` si la hoja es propia (`q_transporte`).
+- Excel: columnas "Chofer" y "Vehiculo/flete" vacias si no es propio (la bandeja y la Torre comparten la exportacion).
+- Torre (`torre_control.calcular_torre`, `por_transporte`): terceros se agrupan solo por empresa; propio por chofer y vehiculo; sin dato solo por tipo. Se mantienen las claves `etiqueta`, `transporte`, `chofer`, `flete` (con "-" donde no aplica).
+- Previsualizaciones de importacion (`_hoja_preview.html`, `importar_excel.html`): chofer, flete y acompanante solo si el tipo de transporte es propio.
+- Tests: `tracking/tests/test_transporte_propio.py`.
 
 ## Completar datos desde el ERP (hojas ya importadas)
 
