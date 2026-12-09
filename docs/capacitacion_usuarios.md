@@ -319,8 +319,8 @@ Más un gráfico de hojas cargadas por día. Se puede filtrar por **sucursal**: 
 ## "Sin dato" y Completar datos del ERP
 
 - Las hojas importadas antes de guardar sucursal y depósito aparecen como **Sin dato**.
-- Botón **Completar datos del ERP** (aviso amarillo, solo Jefe): procesa **40 hojas por vez**.
-- Repetir hasta ver **Recorrido terminado**; el mensaje indica cuántas faltan.
+- Botón **Completar datos del ERP en segundo plano** (aviso amarillo, solo Jefe): procesa **una hoja por vez** sin frenar la operación.
+- La Torre muestra una **barra de progreso** que se actualiza sola; se puede **Cancelar** o, si el servidor se reinició o el ERP falló, **Reanudar**.
 - Solo completa campos **vacíos**; cada hoja modificada queda auditada.
 - Si sigue en "Sin dato", el ERP tampoco lo tiene.
 

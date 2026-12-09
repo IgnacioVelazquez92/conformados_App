@@ -285,6 +285,52 @@ class EventoTrazabilidad(models.Model):
         ordering = ["-fecha_evento"]
 
 
+class TareaCompletarErp(models.Model):
+    """Tarea en segundo plano que completa sucursal/deposito/nota de venta de las hojas de una empresa desde el ERP.
+
+    Corre en un hilo del proceso web (sin worker externo); el progreso vive aca para sobrevivir a reinicios y poder
+    reanudarse. A lo sumo una tarea activa (pendiente/en curso) por empresa.
+    """
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "pendiente", "Pendiente"
+        EN_CURSO = "en_curso", "En curso"
+        TERMINADA = "terminada", "Terminada"
+        CORTADA = "cortada", "Cortada"
+        CANCELADA = "cancelada", "Cancelada"
+
+    ACTIVAS = (Estado.PENDIENTE, Estado.EN_CURSO)
+
+    empresa = models.ForeignKey(Empresa, on_delete=models.CASCADE, related_name="tareas_completar_erp")
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.PENDIENTE)
+    total_inicial = models.PositiveIntegerField(default=0)
+    procesadas = models.PositiveIntegerField(default=0)
+    completadas = models.PositiveIntegerField(default=0)
+    sin_cambios = models.PositiveIntegerField(default=0)
+    salteadas = models.PositiveIntegerField(default=0)
+    con_error = models.PositiveIntegerField(default=0)
+    ultimo_pk = models.PositiveIntegerField(default=0)
+    mensaje = models.TextField(blank=True)
+    ejecutor = models.CharField(max_length=36, blank=True)  # token del hilo que la corre; evita dos ejecutores a la vez
+    creada_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    creada_at = models.DateTimeField(auto_now_add=True)
+    actualizada_at = models.DateTimeField(default=timezone.now)  # heartbeat del hilo
+    terminada_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-creada_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["empresa"],
+                condition=models.Q(estado__in=["pendiente", "en_curso"]),
+                name="tarea_completar_erp_una_activa_por_empresa",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Completar ERP {self.empresa.slug} #{self.pk} ({self.get_estado_display()})"
+
+
 class UserProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
     rol = models.CharField(max_length=50, default="otro")

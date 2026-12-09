@@ -125,13 +125,15 @@
 </ul>
 <div class="box"><strong>Sin dato.</strong> Si una hoja no tiene sucursal o depósito cargados, aparece como <em>Sin dato</em> al final de la lista de sucursales. No es un error: son hojas importadas antes de que el sistema guardara esos datos.</div>
 <h3>Completar datos del ERP</h3>
-<p>Si hay hojas con sucursal, depósito o nota de venta vacíos, la Torre muestra un aviso amarillo con el botón <strong>Completar datos del ERP</strong> (solo lo ve el Jefe).</p>
+<p>Si hay hojas con sucursal, depósito o nota de venta vacíos, la Torre muestra un aviso amarillo con el botón <strong>Completar datos del ERP en segundo plano</strong> (solo lo ve el Jefe).</p>
 <ol>
-  <li>Tocá el botón. Revisa hasta <strong>40 hojas</strong> por vez de la empresa activa y completa lo que esté vacío.</li>
-  <li>Al terminar, un mensaje indica cuántas hojas completó, cuántas salteó o falló y <strong>cuántas faltan</strong>.</li>
-  <li>Si faltan, volvé a tocarlo hasta que diga <em>Recorrido terminado</em>.</li>
+  <li>Tocá el botón. El sistema empieza a completar <strong>una hoja por vez</strong> en segundo plano: no hay que esperar ni quedarse en la pantalla, y la operación sigue normal.</li>
+  <li>La Torre muestra una <strong>barra de progreso</strong> (cuántas hojas lleva de cuántas, y cuántas completó, salteó o tuvieron error). Se actualiza sola.</li>
+  <li>Podés <strong>Cancelar</strong> en cualquier momento: lo ya completado queda guardado.</li>
+  <li>Al terminar, la Torre lo avisa y se recalculan las sucursales y depósitos.</li>
 </ol>
-<p>Solo rellena campos vacíos: nunca cambia datos ya cargados, ni el estado de la hoja, ni toca recepciones o evidencias. Cada hoja modificada deja un registro de auditoría. Las hojas que sigan en <em>Sin dato</em> no tienen esos datos en el ERP. Si el ERP no responde, el mensaje lo indica; lo ya procesado queda guardado y se puede reintentar.</p>
+<p>Si el ERP no responde, la tarea se corta y muestra el motivo. Si el servidor se reinicia (por ejemplo, por una actualización), el avance se interrumpe: aparece el botón <strong>Reanudar</strong> y sigue desde donde quedó. También se puede iniciar desde el administrador de Django.</p>
+<p>Solo rellena campos vacíos: nunca cambia datos ya cargados, ni el estado de la hoja, ni toca recepciones o evidencias. Cada hoja modificada deja un registro de auditoría. Las hojas que sigan en <em>Sin dato</em> no tienen esos datos en el ERP.</p>
 
 <h2>8. App Android</h2>
 <p>Para quien entrega (chofer propio o transportista): escanea el remito, <strong>escanea el conformado como documento</strong> y lo envía. No usa usuario ni contraseña.</p>

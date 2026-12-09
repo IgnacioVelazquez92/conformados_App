@@ -219,6 +219,7 @@ Define entidades del dominio de trazabilidad y conformados.
 - `RoleDefinition.can_audit_remitos`: permiso independiente para entrar a la auditoria transversal de remitos sin habilitar revision de evidencias.
 - `RoleDefinition.can_recepcion_fisica`: permiso para marcar la recepcion fisica de remitos (migracion `0014` lo activa en `deposito` y `jefe`).
 - `RoleDefinition.can_ver_torre`: permiso para la Torre de control (migracion `0016` lo activa solo en `jefe`; superusuario siempre); incluido en `permission_flags` / `permission_map`.
+- `TareaCompletarErp`: tarea en segundo plano que completa sucursal/deposito/nota de venta desde el ERP (estados pendiente/en_curso/terminada/cortada/cancelada, contadores, `ultimo_pk`, heartbeat `actualizada_at`, token `ejecutor`); restriccion: una sola activa por empresa (migracion `0017`).
 - `EventoTrazabilidad.Tipo.RECEPCION_FISICA` / `REVERSION_RECEPCION`: eventos del Control de conformados.
 - `UserProfile.rol`: guarda el codigo de rol sin enum hardcodeado; se resuelve contra `RoleDefinition`.
 - `UserProfile.empresa_principal`: empresa por defecto visual/operativa del usuario.
@@ -228,7 +229,8 @@ Define entidades del dominio de trazabilidad y conformados.
 
 Admin del dominio de trazabilidad para operacion interna.
 
-- `EmpresaAdmin`: gestiona empresas activas, slug publico y archivo CSS de tema.
+- `EmpresaAdmin`: gestiona empresas activas, slug publico y archivo CSS de tema; accion "Completar datos del ERP en segundo plano".
+- `TareaCompletarErpAdmin`: seguimiento solo lectura de las tareas de completado, con acciones Cancelar y Reanudar.
 - `MultiEmpresaUserCreationForm`: formulario de alta de usuario en Django admin con rol, empresa principal y empresas autorizadas.
 - `UserProfileInline`: permite ver y editar alcance multiempresa desde la ficha del usuario en Django admin.
 - `UserAdmin`: reemplaza el admin default de usuarios para listar empresa principal/autorizadas y permitir alta multiempresa.
@@ -436,11 +438,22 @@ Reglas y operaciones del Control de conformados (fisico vs digital). Reglas pura
 - `marcar_recepcion_fisica(remito, user, observacion)`: idempotente (UPDATE condicional), crea evento `recepcion_fisica` solo la primera vez; no toca la Evidencia.
 - `revertir_recepcion_fisica(remito, user, motivo)`: limpia la recepcion; exige motivo; evento `reversion_recepcion`.
 
+## tracking/services/tarea_completar_erp.py
+
+Completar datos del ERP en segundo plano: hilo daemon del proceso web (sin Celery ni worker), una hoja por vuelta, progreso en `TareaCompletarErp`.
+
+- `iniciar_tarea(empresa, usuario)`: cuenta pendientes, crea la tarea `en_curso` (una activa por empresa) y lanza el hilo; levanta `SinPendientesError` / `TareaActivaError`.
+- `ejecutar_tarea(tarea_id, ejecutor, pausa)`: rutina del hilo; reutiliza `completar_empresa(limit=1, desde_pk=ultimo_pk)`, actualiza contadores y heartbeat, y termina, corta (ERP caido/sin configuracion/error) o se detiene si la cancelaron o la tomo otro ejecutor. Toda escritura filtra por estado y token `ejecutor`.
+- `reanudar_tarea(tarea)`: toma de forma atomica una tarea cortada o huerfana (heartbeat > 2 min) con un token nuevo y relanza el hilo desde `ultimo_pk`.
+- `cancelar_tarea(tarea)`: marca cancelada; el hilo se detiene en la siguiente vuelta.
+- `tarea_activa(empresa)`, `ultima_tarea(empresa)`, `es_huerfana(tarea)`, `estado_tarea(tarea)`: consultas y representacion JSON del progreso.
+- `_arrancar_hilo(...)`: unico punto que crea el hilo (los tests lo reemplazan).
+
 ## tracking/services/completar_erp.py
 
 Completa datos vacios de hojas ya importadas consultando el ERP (usado por el comando `completar_datos_erp`). Solo rellena `HojaRuta.sucursal`, `HojaRuta.deposito` y `Remito.nota_venta`; no pisa valores, no cambia estados, no crea/borra remitos ni toca recepcion/evidencias. Una transaccion por hoja, consultas al ERP fuera de ella.
 
-- `hojas_a_completar(empresa, numero, desde_pk)`: hojas con sucursal/deposito vacios o algun remito sin NV (incluye anuladas y cerradas). Con `desde_pk` (lotes de la web) devuelve solo pk mayores, ordenadas por pk, para que un lote no repita hojas que el ERP tampoco tiene completas.
+- `hojas_a_completar(empresa, numero, desde_pk)`: hojas con sucursal/deposito vacios o algun remito sin NV (incluye anuladas y cerradas). Con `desde_pk` (tarea en segundo plano) devuelve solo pk mayores, ordenadas por pk, para que la tarea no repita hojas que el ERP tampoco tiene completas.
 - `completar_empresa(empresa, dry_run, limit, numero, pausa, desde_pk, resultado)`: recorre las hojas, consulta `buscar_hoja_por_numero` via `consultar_erp`, completa y audita (evento `importacion`); acumula en `ResultadoCompletar`. Corta si el ERP no esta disponible o falla la configuracion.
 - `empresas_a_procesar(slug)`: la empresa pedida o todas las activas con `erp_identifier`.
 - `_calcular_cambios(...)`, `_aplicar(...)`: calculo de cambios (remito por `remito_uid`, si no por numero) y escritura atomica.
@@ -472,7 +485,10 @@ Vistas delgadas de Control de conformados (rutas bajo `/panel/control/`).
 
 - `control_conformados(...)`: bandeja paginada con filtros; visible con `can_ver_control_conformados`.
 - `control_exportar_excel(...)`: exporta la bandeja con los mismos filtros (permiso de la bandeja, empresa activa).
-- `control_torre_completar_erp(...)`: POST que completa sucursal/deposito/nota de venta desde el ERP en lotes de `LOTE_COMPLETAR_ERP` (40) hojas, con cursor en sesion por empresa; reutiliza `completar_empresa`; informa con `messages` y maneja ERP caido sin 500.
+- `control_torre_completar_erp(...)`: POST que inicia en segundo plano el completado de sucursal/deposito/nota de venta (`iniciar_tarea`); responde al instante con `messages`.
+- `control_torre_completar_erp_cancelar(...)` / `control_torre_completar_erp_reanudar(...)`: POST para cancelar la tarea activa o reanudar una cortada/huerfana.
+- `control_torre_completar_erp_estado(...)`: GET JSON con el progreso de la tarea y las hojas pendientes (lo consulta la Torre cada 3 s); 403 sin `can_completar_datos_erp`.
+- `_empresa_y_permiso_completar(...)`: valida permiso y empresa activa de las acciones anteriores.
 - `control_torre(...)` / `control_torre_exportar(...)`: Torre de control y su exportacion; exigen `can_ver_torre` (via `_empresa_para_torre`).
 - `_recibir_desde_erp(...)`: si el remito no esta cargado, aplica el limite de frecuencia por usuario y llama a `recibir_remito_desde_erp`; devuelve el resultado o el mensaje amigable.
 - `control_recepcion(...)`: pantalla del operador (pistola/manual/QR con camara); interpreta el codigo reutilizando `_extract_remito_oid_from_qr` y `_format_manual_remito` de `views.py`.
@@ -565,7 +581,9 @@ Define endpoints iniciales del modulo tracking.
 - `panel/auditoria/remitos/<id>/`: detalle del remito con linea de tiempo y evidencias historicas.
 - `panel/control/`: bandeja Control de conformados (`views_control.control_conformados`).
 - `panel/control/recepcion/`: pantalla de recepcion fisica (`views_control.control_recepcion`).
-- `panel/control/torre/completar-erp/`: POST del boton "Completar datos del ERP" (`views_control.control_torre_completar_erp`).
+- `panel/control/torre/completar-erp/`: POST que inicia el completado en segundo plano (`views_control.control_torre_completar_erp`).
+- `panel/control/torre/completar-erp/estado/`: GET JSON de progreso (`control_torre_completar_erp_estado`).
+- `panel/control/torre/completar-erp/cancelar/` y `.../reanudar/`: POST (`control_torre_completar_erp_cancelar` / `_reanudar`).
 - `panel/control/remitos/<id>/recibir/` y `.../revertir/`: POST de marcar recibido / revertir (solo jefatura).
 - `panel/empresas/<empresa_slug>/hojas/<oid>/cerrar/`: confirmacion de cierre de hoja con identidad empresa + oid.
 - `panel/hojas/<oid>/cerrar/`: cierre legado de hoja; se conserva por compatibilidad y usa scope de empresas autorizadas.
@@ -757,7 +775,7 @@ Parcial con el badge de alerta (SIN CONFORMAR / CONSULTAR / En plazo).
 
 ## templates/tracking/control_torre.html
 
-Torre de control (Bootstrap estandar, mobile-first, cards y `table table-hover` dentro de `table-responsive`): filtros en card, aviso + boton "Completar datos del ERP" (solo con permiso y datos pendientes), KPIs en cards, propio vs terceros, volumen por mes con `progress`, sucursales con subfilas por deposito ("Sin dato" como badge) y desempeno por transporte con badges de tipo. `@media print` minimo y boton `window.print()`.
+Torre de control (Bootstrap estandar, mobile-first, cards y `table table-hover` dentro de `table-responsive`): filtros en card, aviso + boton "Completar datos del ERP en segundo plano" o, con tarea activa/cortada/recien terminada, panel de progreso con barra, contadores, Cancelar/Reanudar y JS minimo de sondeo (solo con permiso), KPIs en cards, propio vs terceros, volumen por mes con `progress`, sucursales con subfilas por deposito ("Sin dato" como badge) y desempeno por transporte con badges de tipo. `@media print` minimo y boton `window.print()`.
 
 ## tracking/tests/test_filtro_sucursal.py
 
@@ -765,7 +783,7 @@ Verifica el filtro de sucursal en panel de hojas, dashboard, revision de evidenc
 
 ## tracking/tests/test_torre_completar_erp.py
 
-Tests del boton web de completar datos desde el ERP (permiso, solo POST, lote y cursor sin repetir, ERP caido sin 500, boton solo con permiso/pendientes) y de `_agrupar_sucursales`.
+Tests de la tarea en segundo plano (`TareaCompletarErpServicioTests`: iniciar, una activa por empresa, procesar hasta terminar sin repetir, cancelacion, ERP caido, huerfana/reanudar, ejecutor viejo ignorado; el hilo se simula llamando `ejecutar_tarea` directo) y de las vistas (`CompletarErpWebTests`: permisos, iniciar sin consultar el ERP en la peticion, cancelar, reanudar, endpoint de estado, panel de la Torre) y de `_agrupar_sucursales`.
 
 ## tracking/tests/test_control_conformados.py
 

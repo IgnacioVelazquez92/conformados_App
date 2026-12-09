@@ -1,5 +1,5 @@
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
@@ -7,8 +7,16 @@ from django.shortcuts import get_object_or_404, redirect
 from django.urls import path, reverse
 from django.utils.html import format_html
 
-from .models import Empresa, Evidencia, EventoTrazabilidad, HojaRuta, IntentoAccesoPortal, IntentoEntrega, PublicAlertRecipient, Remito, RoleDefinition, UserProfile
+from .models import Empresa, Evidencia, EventoTrazabilidad, HojaRuta, IntentoAccesoPortal, IntentoEntrega, PublicAlertRecipient, Remito, RoleDefinition, TareaCompletarErp, UserProfile
 from .services.import_pdf import reprocess_remitos_from_pdf
+from .services.tarea_completar_erp import (
+    SinPendientesError,
+    TareaActivaError,
+    cancelar_tarea,
+    es_huerfana,
+    iniciar_tarea,
+    reanudar_tarea,
+)
 
 
 @admin.register(Empresa)
@@ -18,6 +26,57 @@ class EmpresaAdmin(admin.ModelAdmin):
     search_fields = ("name", "code", "slug", "erp_identifier")
     prepopulated_fields = {"slug": ("name",)}
     readonly_fields = ("created_at", "updated_at")
+    actions = ("completar_datos_erp_segundo_plano",)
+
+    @admin.action(description="Completar datos del ERP en segundo plano (sucursal, depósito, nota de venta)")
+    def completar_datos_erp_segundo_plano(self, request, queryset):
+        for empresa in queryset:
+            try:
+                tarea = iniciar_tarea(empresa, request.user)
+            except SinPendientesError:
+                self.message_user(request, f"{empresa.name}: no hay hojas con datos incompletos.", messages.INFO)
+            except TareaActivaError:
+                self.message_user(request, f"{empresa.name}: ya hay un completado en curso.", messages.WARNING)
+            else:
+                self.message_user(request, f"{empresa.name}: completado iniciado para {tarea.total_inicial} hojas. El avance se ve en Tareas de completar datos del ERP.", messages.SUCCESS)
+
+
+@admin.register(TareaCompletarErp)
+class TareaCompletarErpAdmin(admin.ModelAdmin):
+    """Seguimiento (solo lectura) del completado en segundo plano; permite cancelar o reanudar."""
+
+    list_display = ("id", "empresa", "estado", "avance", "completadas", "salteadas", "con_error", "creada_por", "creada_at", "actualizada_at", "huerfana")
+    list_filter = ("estado", "empresa")
+    actions = ("cancelar", "reanudar")
+
+    @admin.display(description="Avance")
+    def avance(self, obj):
+        return f"{obj.procesadas}/{obj.total_inicial}"
+
+    @admin.display(description="Huérfana", boolean=True)
+    def huerfana(self, obj):
+        return es_huerfana(obj)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description="Cancelar tareas activas")
+    def cancelar(self, request, queryset):
+        canceladas = sum(1 for tarea in queryset if cancelar_tarea(tarea))
+        self.message_user(request, f"Tareas canceladas: {canceladas}.", messages.SUCCESS if canceladas else messages.INFO)
+
+    @admin.action(description="Reanudar tareas cortadas o huérfanas")
+    def reanudar(self, request, queryset):
+        reanudadas = 0
+        for tarea in queryset:
+            try:
+                reanudadas += reanudar_tarea(tarea)
+            except TareaActivaError:
+                self.message_user(request, f"{tarea.empresa.name}: ya hay otro completado activo.", messages.WARNING)
+        self.message_user(request, f"Tareas reanudadas: {reanudadas}.", messages.SUCCESS if reanudadas else messages.INFO)
 
 
 class RemitoInline(admin.TabularInline):
