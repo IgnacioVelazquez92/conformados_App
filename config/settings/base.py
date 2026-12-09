@@ -17,6 +17,8 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "tracking",
+    "rest_framework",
+    "mobile_api",
 ]
 
 MIDDLEWARE = [
@@ -84,6 +86,9 @@ NO_ENTREGADO_RATE_LIMIT_COUNT = int(os.getenv("NO_ENTREGADO_RATE_LIMIT_COUNT", "
 NO_ENTREGADO_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("NO_ENTREGADO_RATE_LIMIT_WINDOW_SECONDS", "600"))
 PUBLIC_LINK_INVALID_RATE_LIMIT_COUNT = int(os.getenv("PUBLIC_LINK_INVALID_RATE_LIMIT_COUNT", "5"))
 PUBLIC_LINK_INVALID_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("PUBLIC_LINK_INVALID_RATE_LIMIT_WINDOW_SECONDS", "600"))
+# Busquedas de remitos en el ERP desde la pantalla de recepcion fisica (por usuario).
+ERP_LOOKUP_RATE_LIMIT_COUNT = int(os.getenv("ERP_LOOKUP_RATE_LIMIT_COUNT", "20"))
+ERP_LOOKUP_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("ERP_LOOKUP_RATE_LIMIT_WINDOW_SECONDS", "60"))
 
 EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))

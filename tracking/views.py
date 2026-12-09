@@ -24,7 +24,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.db.models.functions import TruncDate
 
-from .forms import AnularHojaForm, CierreHojaForm, EvidenciaForm, ImportPdfForm, ImportSpreadsheetForm, ImportUsersForm, LoginForm, NoEntregadoForm, UserCreateForm, UserDeleteForm, UserUpdateForm, ValidacionEvidenciaForm
+from .forms import AnularHojaForm, CierreHojaForm, EvidenciaForm, ImportErpForm, ImportPdfForm, ImportSpreadsheetForm, ImportUsersForm, LoginForm, NoEntregadoForm, UserCreateForm, UserDeleteForm, UserUpdateForm, ValidacionEvidenciaForm
 from .models import Empresa, Evidencia, EventoTrazabilidad, HojaRuta, IntentoAccesoPortal, Remito, RoleDefinition
 from .services.authz import (
     can_anular_hoja,
@@ -33,7 +33,11 @@ from .services.authz import (
     can_grant_staff,
     can_import_pdf,
     can_manage_users,
+    can_recepcion_fisica,
+    can_ver_torre,
     can_review_evidence,
+    can_ver_conformado_digital,
+    can_ver_control_conformados,
     create_user_with_profile,
     delete_user_and_profile,
     get_active_empresa_for_user,
@@ -45,6 +49,7 @@ from .services.authz import (
 from .services.admin_ops import anular_hoja_ruta, cerrar_hoja_ruta, validar_evidencia as validar_evidencia_service
 from .services.conformados import registrar_evidencia, registrar_intento_acceso_portal, registrar_intento_no_entregado
 from .services.email_alerts import send_public_access_alert
+from .services.import_erp import import_hoja_desde_erp, obtener_hoja_desde_erp, resolver_tenant
 from .services.import_pdf import _validate_parsed_hoja, extract_oid_from_qr, extract_page_texts_from_pdf, import_hoja_ruta_pdf, parse_hoja_ruta_pdf_pages
 from .services.import_tabular import import_tabular_file, parse_tabular_file
 from .services.import_users import DEFAULT_IMPORT_PASSWORD, USER_IMPORT_HEADERS, import_users_excel
@@ -55,6 +60,7 @@ OID_PATTERN = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 PDF_EXTENSIONS = {".pdf"}
 IMPORT_PREVIEW_SESSION_KEY = "import_preview_files"
+ERP_PREVIEW_SESSION_KEY = "erp_import_preview"
 PUBLIC_CHANNELS = {"logistica", "cliente", "interno"}
 
 
@@ -356,6 +362,8 @@ def _timeline_badge_class(tipo: str) -> str:
         EventoTrazabilidad.Tipo.RECHAZO: "bg-danger",
         EventoTrazabilidad.Tipo.CIERRE: "bg-dark",
         EventoTrazabilidad.Tipo.ANULACION: "bg-danger",
+        EventoTrazabilidad.Tipo.RECEPCION_FISICA: "bg-success",
+        EventoTrazabilidad.Tipo.REVERSION_RECEPCION: "bg-warning text-dark",
     }.get(tipo, "bg-secondary")
 
 
@@ -450,6 +458,8 @@ def panel_permisos(request: HttpRequest) -> HttpResponse:
         ("Importar PDF", "can_import_pdf"),
         ("Revisar y validar evidencias", "can_review_evidence"),
         ("Auditoria de remitos", "can_audit_remitos"),
+        ("Recepcion fisica de remitos (Control de conformados)", "can_recepcion_fisica"),
+        ("Torre de control de conformados", "can_ver_torre"),
         ("Cerrar hoja", "can_close_hoja"),
         ("Anular hoja", "can_anular_hoja"),
         ("Gestionar usuarios", "can_manage_users"),
@@ -664,6 +674,9 @@ def panel_home(request: HttpRequest) -> HttpResponse:
             "can_export_excel": can_import_pdf(request.user),
             "can_review_evidence": can_review_evidence(request.user),
             "can_audit_remitos": can_audit_remitos(request.user),
+            "can_recepcion_fisica": can_recepcion_fisica(request.user),
+            "can_ver_control": can_ver_control_conformados(request.user),
+            "can_ver_torre": can_ver_torre(request.user),
             "can_manage_users": can_manage_users(request.user),
             "can_close_hoja": can_close_hoja(request.user),
             "can_anular_hoja": can_anular_hoja(request.user),
@@ -1051,6 +1064,10 @@ def panel_auditoria_remito_detalle(request: HttpRequest, remito_id: int) -> Http
 
 @login_required
 def descargar_evidencia(request: HttpRequest, evidencia_id: int) -> HttpResponse:
+    # Solo lectura para auditoria y para quien registra la recepcion fisica (Control de conformados).
+    if not can_ver_conformado_digital(request.user):
+        messages.error(request, "No tenes permisos para ver conformados.")
+        return redirect("panel-home")
     evidencia = get_object_or_404(
         _scope_by_empresa(request, Evidencia.objects.select_related("remito")),
         pk=evidencia_id,
@@ -1072,7 +1089,8 @@ def descargar_evidencia(request: HttpRequest, evidencia_id: int) -> HttpResponse
 
     try:
         response = HttpResponse(archivo.open("rb"), content_type=content_type)
-        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        disposicion = "inline" if request.GET.get("inline") == "1" and extension in content_type_map else "attachment"
+        response["Content-Disposition"] = f'{disposicion}; filename="{filename}"'
         return response
     except Exception:
         raise Http404
@@ -1140,6 +1158,58 @@ def panel_importar_pdf(request: HttpRequest) -> HttpResponse:
         request,
         "tracking/importar_pdf.html",
         {"form": form, "preview": preview, "preview_token": preview_token, "preview_file_name": preview_file_name},
+    )
+
+
+@login_required
+def panel_importar_erp(request: HttpRequest) -> HttpResponse:
+    """Importa una hoja consultando el ERP por numero de entrega reparto (previsualiza y luego confirma)."""
+    if not can_import_pdf(request.user):
+        messages.error(request, "No tenes permisos para importar hojas.")
+        return redirect("panel-home")
+
+    session_slug = request.session.get("active_empresa_slug", "")
+    active_empresa = get_active_empresa_for_user(request.user, session_slug)
+    if not active_empresa:
+        messages.error(request, "No hay empresa activa. Seleccioná una empresa desde el menú.")
+        return redirect("panel-home")
+
+    preview = None
+    confirm_numero = ""
+    if request.method == "POST":
+        action = request.POST.get("action", "preview")
+        form = ImportErpForm(request.POST)
+        if form.is_valid():
+            numero = form.cleaned_data["numero_hoja"]
+            marca = f"{active_empresa.pk}:{numero}"
+            try:
+                if action == "import":
+                    if request.session.get(ERP_PREVIEW_SESSION_KEY) != marca:
+                        raise ValueError("Primero previsualiza la hoja para revisar los datos antes de importar.")
+                    hoja = import_hoja_desde_erp(active_empresa, numero)
+                else:
+                    preview = obtener_hoja_desde_erp(active_empresa, numero)
+            except ValueError as exc:
+                form.add_error("numero_hoja", str(exc))
+                request.session.pop(ERP_PREVIEW_SESSION_KEY, None)
+            else:
+                if action == "import":
+                    request.session.pop(ERP_PREVIEW_SESSION_KEY, None)
+                    messages.success(request, f"Hoja {hoja.nro_entrega} importada correctamente desde el ERP.")
+                    return redirect("panel-home")
+                request.session[ERP_PREVIEW_SESSION_KEY] = marca
+                confirm_numero = numero
+    else:
+        form = ImportErpForm()
+
+    try:
+        tenant = resolver_tenant(active_empresa)
+    except ValueError:
+        tenant = ""
+    return render(
+        request,
+        "tracking/importar_erp.html",
+        {"form": form, "preview": preview, "confirm_numero": confirm_numero, "empresa": active_empresa, "tenant": tenant},
     )
 
 

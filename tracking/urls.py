@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, views_control
 
 urlpatterns = [
     path("", views.root_redirect, name="root"),
@@ -18,7 +18,15 @@ urlpatterns = [
     path("panel/usuarios/<int:user_id>/eliminar/", views.panel_eliminar_usuario, name="panel-eliminar-usuario"),
     path("panel/empresas/<slug:empresa_slug>/hojas/<uuid:oid>/", views.panel_hoja_detalle, name="panel-hoja-detalle-empresa"),
     path("panel/hojas/<uuid:oid>/", views.panel_hoja_detalle, name="panel-hoja-detalle"),
+    path("panel/control/", views_control.control_conformados, name="panel-control-conformados"),
+    path("panel/control/exportar/", views_control.control_exportar_excel, name="panel-control-exportar"),
+    path("panel/control/torre/", views_control.control_torre, name="panel-control-torre"),
+    path("panel/control/torre/exportar/", views_control.control_torre_exportar, name="panel-control-torre-exportar"),
+    path("panel/control/recepcion/", views_control.control_recepcion, name="panel-control-recepcion"),
+    path("panel/control/remitos/<int:remito_id>/recibir/", views_control.control_recepcion_marcar, name="panel-control-recibir"),
+    path("panel/control/remitos/<int:remito_id>/revertir/", views_control.control_recepcion_revertir, name="panel-control-revertir"),
     path("panel/importar/pdf/", views.panel_importar_pdf, name="panel-importar-pdf"),
+    path("panel/importar/erp/", views.panel_importar_erp, name="panel-importar-erp"),
     path("panel/importar/excel/", views.panel_importar_excel, name="panel-importar-excel"),
     path("panel/exportar/excel/", views.panel_exportar_excel, name="panel-exportar-excel"),
     path("panel/evidencias/", views.panel_evidencias, name="panel-evidencias"),

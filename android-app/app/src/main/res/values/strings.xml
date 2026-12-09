@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Conformados</string>
+    <string name="back">Volver</string>
+    <string name="settings">Configuración</string>
+    <string name="scan_remito">Escanear remito</string>
+    <string name="deliver">Entregar</string>
+    <string name="my_submissions">Mis envíos</string>
+    <string name="choose_route">Elegí la hoja de ruta</string>
+    <string name="multiple_routes">El remito figura en varias hojas. Confirmá cuál corresponde.</string>
+    <string name="cancel">Cancelar</string>
+    <string name="camera_permission_title">Acceso a la cámara</string>
+    <string name="camera_permission_help">Para escanear el QR necesitamos usar la cámara. También podés ingresar el número manualmente.</string>
+    <string name="open_settings">Abrir ajustes</string>
+    <string name="enter_manually">Ingresar manualmente</string>
+    <string name="setup_title">Conectá tu app</string>
+    <string name="setup_help">Ingresá la dirección del sistema de conformados que te indique tu empresa.</string>
+    <string name="server_url">Dirección del sistema (HTTPS)</string>
+    <string name="connect">Conectar</string>
+    <string name="no_login">Sin usuario ni contraseña. Esta instalación se identifica automáticamente.</string>
+    <string name="home_title">Una entrega, una foto.</string>
+    <string name="home_help">Escaneá el remito y cargá el conformado. No hace falta abrir la hoja primero.</string>
+    <string name="no_company">No hay empresas disponibles</string>
+    <string name="company_offline">No pudimos cargar las empresas. Reintentá cuando tengas conexión.</string>
+    <string name="retry">Reintentar</string>
+    <string name="manual_title">¿No podés escanear?</string>
+    <string name="remito_number">Número de remito</string>
+    <string name="remito_example">Ejemplo: 00009-00028315. También podés pegar su OID.</string>
+    <string name="find_remito">Buscar remito</string>
+    <string name="open_route">Abrir hoja de ruta</string>
+    <string name="route_optional">Opcional: consultá todos los remitos de una hoja.</string>
+    <string name="route_code">Número ER, OID o link de hoja</string>
+    <string name="scan_route">Escanear hoja</string>
+    <string name="open">Abrir</string>
+    <string name="route_heading">Hoja: %1$s</string>
+    <string name="has_evidence">Ya tiene evidencia cargada</string>
+    <string name="no_evidence">Sin evidencia cargada</string>
+    <string name="pending_count">Envíos en espera: %1$d</string>
+    <string name="camera_benefit">La cámara se usa solo al escanear o fotografiar. Podés cargar una imagen si no está disponible.</string>
+    <string name="not_delivered">No se pudo entregar</string>
+    <string name="capture_document">Escanear conformado</string>
+    <string name="scanner_help">Recorta, endereza y mejora el documento automáticamente para que se lea perfecto.</string>
+    <string name="simple_camera">Cámara simple</string>
+    <string name="choose_photo">Elegir foto</string>
+    <string name="legibility_warning">Verifique que el conformado se lea correctamente. Si la imagen está borrosa, cortada, ilegible o no corresponde al documento, la evidencia será rechazada.</string>
+    <string name="confirm_legibility">Revisé la imagen y confirmo que es legible.</string>
+    <string name="duplicate_warning">Este remito ya tiene evidencia. Podés agregar otra si corresponde.</string>
+    <string name="confirm_duplicate">Confirmo que quiero agregar otra evidencia si ya existe una.</string>
+    <string name="comment_optional">Comentario (opcional)</string>
+    <string name="save_attempt">Registrar no entregado</string>
+    <string name="send_evidence">Enviar conformado</string>
+    <string name="preview_description">Vista previa del conformado antes de enviarlo</string>
+    <string name="refresh">Actualizar</string>
+    <string name="enable_notices">Activar avisos</string>
+    <string name="saved_states">Se muestran los estados guardados en este teléfono.</string>
+    <string name="no_submissions">Todavía no tenés envíos. Tus conformados y sus estados aparecerán acá.</string>
+    <string name="first_submission">Cargar el primero</string>
+    <string name="capture_again">Volver a cargar</string>
+    <string name="retry_submission">Reintentar envío</string>
+    <string name="photo_preserved">La foto se conserva. Si el servidor ya recibió este envío, el reintento no lo duplica.</string>
+    <string name="status_queued">En cola · esperando conexión</string>
+    <string name="status_sending">Enviando</string>
+    <string name="status_pending">Pendiente de revisión</string>
+    <string name="status_validated">Validado</string>
+    <string name="status_observed">Observado</string>
+    <string name="status_rejected">Rechazado</string>
+    <string name="status_attempt">No entregado · intento registrado</string>
+    <string name="status_error">Requiere atención</string>
+    <string name="qr_help">Centrá el QR dentro de la cámara y evitá reflejos. No se abrirán enlaces externos.</string>
+    <string name="qr_failed">No pudimos leer la cámara o cargar el lector. Podés ingresar el número manualmente.</string>
+    <string name="torch_on">Encender luz</string>
+    <string name="torch_off">Apagar luz</string>
+    <string-array name="delivery_reasons">
+        <item>Cliente ausente</item>
+        <item>Fuera de horario</item>
+        <item>Dirección incorrecta</item>
+        <item>Cliente rechaza entrega</item>
+        <item>Falta documentación</item>
+        <item>Acceso restringido</item>
+        <item>Otro</item>
+    </string-array>
+</resources>

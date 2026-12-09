@@ -1,0 +1,5 @@
+{# Badge de alerta (fila.alerta) #}
+{% if fila.alerta == "sin_conformar" %}<span class="badge text-bg-danger">SIN CONFORMAR</span>
+{% elif fila.alerta == "consultar" %}<span class="badge text-bg-warning text-dark">CONSULTAR</span>
+{% elif fila.alerta == "en_plazo" %}<span class="badge text-bg-light border">En plazo</span>
+{% else %}<span class="text-secondary">-</span>{% endif %}

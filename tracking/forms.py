@@ -3,6 +3,7 @@ from django.conf import settings
 from django.contrib.auth.forms import AuthenticationForm
 
 from .models import Empresa, RoleDefinition
+from .services.erp_queries import NUMERO_HOJA_RE
 
 
 def _role_choices(current_role: str | None = None) -> list[tuple[str, str]]:
@@ -27,6 +28,20 @@ class ImportPdfForm(forms.Form):
         if not name.endswith(".pdf") and content_type != "application/pdf":
             raise forms.ValidationError("El archivo debe ser un PDF.")
         return pdf_file
+
+
+class ImportErpForm(forms.Form):
+    numero_hoja = forms.CharField(
+        label="Numero de entrega reparto",
+        max_length=24,
+        widget=forms.TextInput(attrs={"placeholder": "ER0010017635", "autocomplete": "off", "autocapitalize": "characters"}),
+    )
+
+    def clean_numero_hoja(self):
+        numero = (self.cleaned_data["numero_hoja"] or "").strip().upper()
+        if not NUMERO_HOJA_RE.match(numero):
+            raise forms.ValidationError("Debe ser 'ER' seguido de digitos (ej: ER0010017635).")
+        return numero
 
 
 class ImportSpreadsheetForm(forms.Form):

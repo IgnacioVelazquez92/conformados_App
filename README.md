@@ -601,3 +601,9 @@ flowchart TD
     AG -- No --> O2
     AG -- Sí --> AH["Hoja de Ruta cerrada"]
 ```
+
+## App Android independiente
+
+El prototipo nativo vive en [`android-app/`](android-app/README.md). Abrir esa carpeta en Android Studio. Incluye remito directo con consulta/importacion ERP desde el backend, opcion por hoja, captura con vista previa, cola de envios y avisos locales. La API propia vive en `mobile_api/`; consultar [contrato y despliegue](docs/api_app_android.md) e [inventario tecnico](docs/estructura_api_android.md).
+
+Para pruebas aisladas del backend: `.venv/Scripts/python.exe manage.py test mobile_api tracking.tests --settings=config.settings.test`. Ese settings usa DB/storage en memoria exclusivamente para tests. No ejecutar migraciones ni pruebas contra Railway sin el despliegue correspondiente.

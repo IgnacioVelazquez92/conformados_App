@@ -33,6 +33,17 @@
         </a>
     </div>
     {% endif %}
+    {% if can_import_pdf %}
+    <div class="col-12 col-md-6 col-xl-3">
+        <a class="quick-access-card d-flex align-items-center justify-content-between gap-3 p-3 h-100 text-decoration-none" href="/panel/importar/erp/">
+            <div>
+                <div class="fw-semibold text-dark">Importar desde ERP</div>
+                <div class="small text-secondary">Buscar hoja por numero de entrega.</div>
+            </div>
+            <span class="quick-access-icon bg-info-subtle text-info"><i class="bi bi-cloud-download"></i></span>
+        </a>
+    </div>
+    {% endif %}
     {% if can_review_evidence %}
     <div class="col-12 col-md-6 col-xl-3">
         <a class="quick-access-card d-flex align-items-center justify-content-between gap-3 p-3 h-100 text-decoration-none" href="/panel/evidencias/">
@@ -52,6 +63,39 @@
                 <div class="small text-secondary">Buscar pendientes y cronologia.</div>
             </div>
             <span class="quick-access-icon bg-warning-subtle text-warning"><i class="bi bi-clipboard-data"></i></span>
+        </a>
+    </div>
+    {% endif %}
+    {% if can_ver_control %}
+    <div class="col-12 col-md-6 col-xl-3">
+        <a class="quick-access-card d-flex align-items-center justify-content-between gap-3 p-3 h-100 text-decoration-none" href="/panel/control/">
+            <div>
+                <div class="fw-semibold text-dark">Control de conformados</div>
+                <div class="small text-secondary">Fisico vs digital, vencimientos y alertas.</div>
+            </div>
+            <span class="quick-access-icon bg-success-subtle text-success"><i class="bi bi-clipboard-check"></i></span>
+        </a>
+    </div>
+    {% endif %}
+    {% if can_ver_torre %}
+    <div class="col-12 col-md-6 col-xl-3">
+        <a class="quick-access-card d-flex align-items-center justify-content-between gap-3 p-3 h-100 text-decoration-none" href="/panel/control/torre/">
+            <div>
+                <div class="fw-semibold text-dark">Torre de control</div>
+                <div class="small text-secondary">Indicadores, sucursales y transportes.</div>
+            </div>
+            <span class="quick-access-icon bg-info-subtle text-info"><i class="bi bi-speedometer2"></i></span>
+        </a>
+    </div>
+    {% endif %}
+    {% if can_recepcion_fisica %}
+    <div class="col-12 col-md-6 col-xl-3">
+        <a class="quick-access-card d-flex align-items-center justify-content-between gap-3 p-3 h-100 text-decoration-none" href="/panel/control/recepcion/">
+            <div>
+                <div class="fw-semibold text-dark">Recepcion fisica</div>
+                <div class="small text-secondary">Escanear remitos que volvieron.</div>
+            </div>
+            <span class="quick-access-icon bg-primary-subtle text-primary"><i class="bi bi-upc-scan"></i></span>
         </a>
     </div>
     {% endif %}

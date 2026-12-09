@@ -1,5 +1,15 @@
 # Estructura tecnica viva
 
+## Demo individual de emulador
+
+Inventario y recorrido en [prueba_emulador.md](prueba_emulador.md). `android-app/probar-emulador.ps1` inicia el entorno; `tools/emulator_backend.py` sirve la API con fixtures ERP y DB/storage en memoria; `tools/emulator_views.py`, `emulator_urls.py` y `tools/templates/emulator.html` permiten revisar las cargas. `config/settings/emulator.py` lo aisla de produccion. Android debug admite unicamente el loopback HTTP exacto mediante `IdentityStore.normalizeServer(...)`, `MainActivity.onCreate(...)`, BuildConfig y manifiesto/configuracion de red en `app/src/debug/`. Release exige HTTPS.
+
+## API Android (prototipo)
+
+`mobile_api/` implementa la API independiente para dispositivos, resolucion directa de remitos/hojas desde ERP, carga idempotente y consulta de envios. Inventario por archivo, clase y funcion en [estructura_api_android.md](estructura_api_android.md); contrato en [api_app_android.md](api_app_android.md).
+
+`config/settings/test.py` aisla las pruebas en memoria, sin Railway ni archivos definitivos. `config/settings/base.py` registra DRF y `mobile_api`; `config/urls.py` monta `/api/app/v1/` y la descarga publica del APK en `/app/` (ver `estructura_api_android.md`); `requirements.txt` incluye DRF. `tracking/services/erp_queries.py` agrega `buscar_hoja_por_oid(...)` y estado ERP; `build_parsed_from_erp_rows(...)` en `tracking/services/import_erp.py` conserva ese estado.
+
 ## manage.py
 
 Punto de entrada para comandos administrativos de Django.
@@ -53,6 +63,19 @@ Variables de entorno de referencia para configuracion local y despliegue.
 - `AWS_*`: parametros para storage bucket en produccion.
 - `BUCKET_*`: variables del bucket generadas por Railway, equivalentes a `AWS_*`.
 - `DJANGO_CSRF_TRUSTED_ORIGINS`: origenes HTTPS confiables separados por coma.
+- `API_KEY_GRIBA`, `ERP_API_BASE_URL`, `ERP_API_TIMEOUT_SECONDS`: acceso a la API del ERP (api_griba); la key es secreta y no se documenta con valor real.
+
+## docs/integracion_api_griba.md
+
+Referencia de la API del ERP (api_griba): host, autenticacion por API key, tenants, endpoints utiles para conformados, uso de `/sql/` y plan de adopcion (cliente ERP, importacion de HDR por consulta, retiro por sucursal, app movil). Incluye el estado del plan: cliente ERP e importador por numero de entrega ya implementados, y como configurar `Empresa.erp_identifier`.
+
+## docs/control_conformados.md
+
+Reglas de negocio del modulo Control de conformados: conformado fisico vs digital, alertas, parametros por empresa, permisos, flujo del operador (incluida la importacion automatica de la hoja al escanear un remito) y del jefe, exportacion a Excel y Torre de control.
+
+## docs/requerimiento_app_android.md
+
+Requerimiento de la app Android (APK) para cargar conformados: alcance por version, flujos, escaneo de documento, cola sin conexion, avisos locales con vibracion al consultar estados en Railway, endpoints JSON necesarios en el backend, seguridad y decisiones abiertas. Prototipo implementado en `android-app/` y `mobile_api/`; escaneo directo con importacion ERP automatica, alternativa por hoja y avisos locales.
 
 ## docs/propuesta_multi_empresa.md
 
@@ -71,6 +94,7 @@ Configuracion comun de Django para todos los entornos.
 - `EVIDENCIA_RATE_LIMIT_COUNT`, `EVIDENCIA_RATE_LIMIT_WINDOW_SECONDS`: limite de frecuencia para cargas de evidencia (default 10 por minuto).
 - `NO_ENTREGADO_RATE_LIMIT_COUNT`, `NO_ENTREGADO_RATE_LIMIT_WINDOW_SECONDS`: limite de frecuencia para intentos no entregados.
 - `PUBLIC_LINK_INVALID_RATE_LIMIT_COUNT`, `PUBLIC_LINK_INVALID_RATE_LIMIT_WINDOW_SECONDS`: limite suave para probes invalidos a links publicos.
+- `ERP_LOOKUP_RATE_LIMIT_COUNT`, `ERP_LOOKUP_RATE_LIMIT_WINDOW_SECONDS`: limite de busquedas al ERP por usuario desde la recepcion fisica (default 20 por 60 segundos).
 - `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_HOST_USER`, `EMAIL_FROM`, `PUBLIC_ALERT_RECIPIENTS`: configuracion SMTP para avisos.
 - `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REFRESH_TOKEN`, `GOOGLE_OAUTH_TOKEN_URL`: credenciales OAuth para autenticar el envio SMTP de alertas.
 
@@ -164,6 +188,7 @@ Inicializacion WSGI para Gunicorn/Railway.
 Formulario de carga del PDF de Hoja de Ruta.
 
 - `ImportPdfForm`: exige empresa autorizada y valida que el archivo recibido sea un PDF.
+- `ImportErpForm`: un solo campo `numero_hoja` (numero de entrega reparto, ej. `ER0010017635`); normaliza a mayusculas y valida el formato con `NUMERO_HOJA_RE`.
 - `ImportSpreadsheetForm`: exige empresa autorizada y valida que el archivo recibido sea Excel o CSV.
 - `EvidenciaForm`: permite sacar foto desde camara o subir imagen/PDF de conformado, valida comentario y confirmacion de duplicada.
 - `EvidenciaForm`: valida tamano maximo de imagen/PDF antes de persistir evidencia.
@@ -181,15 +206,20 @@ Formulario de carga del PDF de Hoja de Ruta.
 
 Define entidades del dominio de trazabilidad y conformados.
 
-- `Empresa`: tenant raiz del dominio; define codigo, nombre, slug publico, estado activo y CSS Bootstrap del branding.
-- `HojaRuta`: hoja importada desde ERP, identificada por `empresa + oid`.
-- `Remito`: documento asociado a una hoja; guarda empresa para consultas y auditoria segmentadas.
+- `Empresa`: tenant raiz del dominio; define codigo, nombre, slug publico, estado activo y CSS Bootstrap del branding. `erp_identifier` guarda el tenant de la API del ERP (`pharma`, `fenix`, `dynamic`, `saludrenal`) y es el unico origen del tenant al importar por API.
+- `Empresa.dias_vencimiento_conformado` / `Empresa.dias_aviso_consulta`: parametros (admin de Django, default 2 y 2) del Control de conformados: dias desde el despacho hasta la fecha limite y dias de anticipacion para el aviso CONSULTAR.
+- `HojaRuta`: hoja importada desde ERP, identificada por `empresa + oid`. `sucursal` y `deposito` (texto, opcionales) vienen de la API del ERP (sucursal de la hoja y deposito de origen mas frecuente); PDF/CSV no los pisan.
+- `Remito.nota_venta` (texto max 50, opcional): nota de venta del ERP (`NotaVenta.Numero`); solo la trae la API del ERP y PDF/CSV no la pisan con vacio (migracion `0015`).
+- `Remito`: documento asociado a una hoja; guarda empresa para consultas y auditoria segmentadas. `recepcion_fisica_at`, `recepcion_fisica_por` (FK User) y `recepcion_fisica_obs` registran el conformado FISICO vigente (la historia completa esta en `EventoTrazabilidad`); es independiente de `Evidencia` (conformado digital).
 - `Evidencia`: archivo de conformado asociado a empresa, hoja, remito y canal.
 - `IntentoEntrega`: registra no entregados asociado a empresa, hoja, remito y canal.
 - `IntentoAccesoPortal`: audita intentos invalidos o inexistentes, con empresa cuando el link publico la identifica.
 - `EventoTrazabilidad`: bitacora asociada a empresa para no mezclar auditoria entre tenants.
 - `RoleDefinition`: define roles editables desde admin y sus permisos base.
 - `RoleDefinition.can_audit_remitos`: permiso independiente para entrar a la auditoria transversal de remitos sin habilitar revision de evidencias.
+- `RoleDefinition.can_recepcion_fisica`: permiso para marcar la recepcion fisica de remitos (migracion `0014` lo activa en `deposito` y `jefe`).
+- `RoleDefinition.can_ver_torre`: permiso para la Torre de control (migracion `0016` lo activa solo en `jefe`; superusuario siempre); incluido en `permission_flags` / `permission_map`.
+- `EventoTrazabilidad.Tipo.RECEPCION_FISICA` / `REVERSION_RECEPCION`: eventos del Control de conformados.
 - `UserProfile.rol`: guarda el codigo de rol sin enum hardcodeado; se resuelve contra `RoleDefinition`.
 - `UserProfile.empresa_principal`: empresa por defecto visual/operativa del usuario.
 - `UserProfile.empresas`: empresas autorizadas para usuarios internos o auditores corporativos.
@@ -225,6 +255,11 @@ Servicio de autenticacion/autorizacion de usuario interno.
 - `can_import_pdf(...)`: permiso para importar hojas desde PDF.
 - `can_review_evidence(...)`: permiso para revisar/validar evidencias.
 - `can_audit_remitos(...)`: permiso para ver auditoria de remitos; tambien acepta roles antiguos con `can_review_evidence`.
+- `can_recepcion_fisica(...)`: permiso para marcar recepcion fisica (flag `can_recepcion_fisica`; superusuario siempre).
+- `can_ver_control_conformados(...)`: puede ver la bandeja Control de conformados (recepcion fisica o auditoria de remitos).
+- `can_ver_torre(...)`: permiso para la Torre de control (flag `can_ver_torre`; superusuario siempre).
+- `can_revertir_recepcion(...)`: solo jefatura (`can_recepcion_fisica` y `can_review_evidence`) o superusuario.
+- `can_ver_conformado_digital(...)`: solo lectura de la evidencia (`descargar_evidencia`): auditoria o recepcion fisica.
 - `can_close_hoja(...)`: permiso para cierre operativo de hoja.
 - `can_grant_staff(...)`: permiso para otorgar o quitar flag staff.
 - `update_user_with_profile(...)`: actualiza usuario, perfil de rol y alcance por empresa.
@@ -243,9 +278,68 @@ Configuracion de la app `tracking`.
 
 - `TrackingConfig.ready(...)`: permite diagnostico opcional de DB solo si `RAILWAY_CHECK_DB_ON_READY=1`.
 
+## tracking/services/erp_client.py
+
+Cliente HTTP de solo lectura para la API del ERP (`/api/<tenant>/sql/`). Solo transporte, sin SQL ni logica de negocio; usa biblioteca estandar.
+
+- `ejecutar_sql(tenant, sql, timeout=None)`: ejecuta un SELECT y devuelve `SqlResult`; traduce errores a excepciones propias.
+- `SqlResult`: columnas, filas y bandera `truncado`; `as_dicts()` devuelve una lista de dicts.
+- `ErpApiError`, `ErpApiConfigError`, `ErpApiAuthError`, `ErpApiUnavailableError`, `ErpApiQueryError`: jerarquia de errores (la API responde 400 incluso ante fallas de conexion a SQL Server; se distinguen por el mensaje).
+- `_config()`: lee `API_KEY_GRIBA` (o `ERP_API_KEY`), `ERP_API_BASE_URL` y `ERP_API_TIMEOUT_SECONDS` desde el entorno. La key nunca se incluye en mensajes ni logs.
+
+## tracking/services/erp_queries.py
+
+SQL contra el ERP y su armado seguro (el endpoint `/sql/` no admite parametros, por eso todo valor se valida con regex estricta).
+
+- `HOJA_POR_NUMERO_SQL`: hoja de ruta (`EntregaReparto`) con una fila por remito fiscal; validada contra pharma. Trae `Sucursal` (`EntregaReparto.Sucursal` -> `Sucursal.Nombre`) y `Deposito` (deposito mas frecuente de `EntregaRepartoDetalle.Deposito` -> `Deposito.Nombre`, NULL si la hoja no tiene detalle).
+- `HOJA_POR_NUMERO_SQL` tambien trae `NotaVenta` (`RemitoFacturacionFiscal.RemitoFacturacion` -> `RemitoFacturacion.NotaVenta` -> `NotaVenta.Numero`, con `CAST(... AS nvarchar(50))` porque en el DDL es `nvarchar(MAX)`).
+- `HOJAS_POR_REMITO_SQL`: hojas (`EntregaReparto`) a las que pertenece un remito fiscal por numero u OID, via la tabla intermedia `RemitoFacturacionFiscalRemitoFacturacionFiscals_EntregaRepartoEntregaRepartoes`; incluye `EstadoEntregaReparto` (3 = anulada, `ESTADO_HOJA_ANULADA`).
+- `normalizar_clave_remito(numero, oid)`: unica puerta de valores externos a `HOJAS_POR_REMITO_SQL`; acepta `^\d{4,6}-\d{4,10}$` o UUID y rechaza todo lo demas con `ErpApiQueryError`.
+- `buscar_hojas_por_remito(tenant, numero|oid)`: devuelve las hojas del remito (lista vacia si no pertenece a ninguna).
+- `normalizar_numero_hoja(numero)`: valida el formato `ER` + digitos y lo devuelve en mayusculas.
+- `buscar_hoja_por_numero(tenant, numero)`: devuelve las filas de la hoja como dicts (lista vacia si no existe).
+
+## tracking/tests/test_import_erp.py
+
+Tests (Django `TestCase`, ERP mockeado, sin red) del importador por API: mapeo, deduplicacion, hoja inexistente/sin remitos, empresa sin tenant, traduccion de errores del cliente, datos faltantes, import con eventos, conservacion del PDF existente, hoja anulada, aislamiento entre empresas y la vista `panel_importar_erp`. Se corren con `python manage.py test tracking`.
+
+## tracking/tests/test_erp_client.py
+
+Tests unitarios (unittest, sin red ni Django) del cliente y de las consultas del ERP: errores, mapeo de excepciones, validacion de tenant y numero, y que la key no aparezca en mensajes. Se corren con `python -m unittest tracking.tests.test_erp_client`.
+
+## tracking/tests/test_recepcion_erp.py
+
+Tests de la recepcion fisica con importacion automatica: validacion/rechazo de inyeccion en `normalizar_clave_remito`, eleccion de hoja (anulada, varias, ninguna), importacion + marca en una transaccion (rollback sin dejar la hoja), hoja cerrada/anulada que no se reabre, errores del ERP amigables, limite de frecuencia y entradas peligrosas que nunca llegan al ERP. ERP mockeado.
+
+## tracking/tests/test_torre_export.py
+
+Tests de la exportacion a Excel (columnas, filtros, permisos, empresa, formulas como texto, sin N+1), de `Remito.nota_venta` (ERP, no pisar con vacio, bandeja y busqueda) y de la Torre (KPIs, alertas vs regla pura, meses, sucursales, propio vs terceros, filtros, aislamiento, consultas constantes, permiso `can_ver_torre`).
+
+## tracking/services/import_erp.py
+
+Importacion de una Hoja de Ruta consultando la API del ERP por numero de entrega reparto. Produce el mismo dict `parsed` que el PDF y CSV/Excel y delega la escritura en `_import_parsed_hoja`.
+
+- `ErpImportError`: `ValueError` con mensaje apto para el usuario (todo error del ERP o de validacion se traduce a esta clase).
+- `build_parsed_from_erp_rows(filas, nombre_empresa, numero)`: funcion pura; convierte las filas de `buscar_hoja_por_numero` al dict `parsed` (None a vacio, incluye `sucursal` y `deposito` de la hoja y `nota_venta` de cada remito, descarta filas sin `OidRemitoFiscal`, deduplica por ese OID, `remito_uid` como string UUID); falla si la hoja no existe o no tiene remitos.
+- `consultar_erp(funcion, *args, contexto, **kwargs)`: ejecuta una consulta de `erp_queries` y traduce todo `ErpApi*Error` a `ErpImportError` legible (sin key ni SQL); reutilizada por `obtener_hoja_desde_erp` y por la recepcion automatica. Debe llamarse fuera de transacciones.
+- `resolver_tenant(empresa)`: devuelve `Empresa.erp_identifier`; si esta vacio levanta `ErpImportError` (nunca adivina otro tenant).
+- `obtener_hoja_desde_erp(empresa, numero)`: valida numero, resuelve tenant, consulta el ERP, arma `parsed` y ejecuta `_validate_parsed_hoja`; traduce `ErpApi*Error` a mensajes legibles sin exponer la key. Es lo que usa la previsualizacion.
+- `import_hoja_desde_erp(empresa, numero)`: transaccional; consulta de nuevo el ERP e importa con `_import_parsed_hoja(parsed, None, empresa, origen="el ERP (API)")`.
+
+## tracking/services/recepcion_erp.py
+
+Recepcion fisica de un remito cuya hoja no esta importada: lo resuelve contra el ERP en un solo paso. Ver `docs/control_conformados.md`.
+
+- `ResultadoRecepcionErp`: remito, hoja, `creada` (recepcion marcada ahora), `hoja_existia` y `avisos`.
+- `elegir_hoja(filas)`: elige la hoja mas reciente no anulada en el ERP; avisa si hay varias; falla si no hay hojas (retiro) o todas estan anuladas.
+- `recibir_remito_desde_erp(empresa, user, numero|remito_uid, observacion)`: consulta el ERP (hoja del remito y hoja completa, FUERA de la transaccion), rechaza hojas locales cerradas/anuladas, y en UNA transaccion llama a `_import_parsed_hoja(..., origen="el ERP (importacion automatica al escanear ...)")` y `marcar_recepcion_fisica`. Todo error se traduce a `ErpImportError`.
+
 ## tracking/services/import_pdf.py
 
 Servicio de importacion y parseo de PDF de Hoja de Ruta.
+
+- `RemitoData.nota_venta`: nota de venta opcional (solo del ERP). `_import_parsed_hoja` la guarda solo si viene con valor.
+- `_import_parsed_hoja(parsed, pdf_file, empresa, origen="archivo")`: crea/actualiza hoja y remitos y registra eventos (fuerza la hoja a ABIERTA: quien la llame debe rechazar antes hojas cerradas); con `pdf_file=None` (API del ERP) conserva el `archivo_pdf_original` existente; `origen` solo cambia el texto de los eventos.
 
 - `extract_text_from_pdf(...)`: obtiene texto plano del PDF.
 - `extract_page_texts_from_pdf(...)`: obtiene texto por pagina para separar cabecera y remitos en importaciones multipagina.
@@ -322,6 +416,66 @@ Servicio de operaciones administrativas sobre evidencias y hojas.
 - `delete_evidencia_file(...)`: borra del storage la imagen/PDF de una evidencia cuando se elimina desde admin o codigo.
 - `delete_hoja_ruta_pdf(...)`: borra del storage el PDF original de una hoja cuando se elimina desde admin o codigo.
 
+## tracking/services/control_conformados.py
+
+Reglas y operaciones del Control de conformados (fisico vs digital). Reglas puras testeables + consulta de la bandeja acotada a una empresa + recepcion fisica auditada. Ver `docs/control_conformados.md`.
+
+- `fecha_limite(fecha_despacho, dias_vencimiento)`: despacho + dias de vencimiento.
+- `calcular_alerta(...)`: pura; `sin_conformar` / `consultar` / `en_plazo` / vacio si hay recepcion fisica.
+- `dias_transcurridos(fecha_despacho, recepcion_at, hoy)`: dias hasta la recepcion (o hoy).
+- `FiltrosControl.desde_querydict(...)`: normaliza los filtros GET (fisico, digital, alerta, sucursal, q) con valores seguros por defecto. Los campos `desde`, `hasta` y `transporte` solo los usa la Torre.
+- `GRUPO_TRANSPORTE`, `q_transporte(grupo)`, `TRANSPORTE_*`: categoria Propio/Terceros/Sin dato segun `HojaRuta.transporte_tipo` (anotacion y condicion SQL equivalentes).
+- `categoria_transporte(transporte_tipo)`: version Python de `GRUPO_TRANSPORTE` (terceros tiene prioridad; "Tercero" del PDF y "Transporte de Terceros" del ERP).
+- `transporte_para_mostrar(transporte_tipo, transporte)`: `{categoria, label, empresa}` para bandeja y Excel (Tercero + empresa / Propio / texto original). `armar_fila` lo expone como `fila["transporte"]`.
+- `cortes_alerta(empresa, hoy)` y `q_alerta(alerta, empresa, hoy)`: traduccion SQL unica de las reglas de alerta; la usan la bandeja y la Torre.
+- `remitos_de_control(empresa, filtros, hoy, para_agregar=False)`: QuerySet de TODOS los remitos de la empresa (sin anuladas) con `digital_estado` y `digital_evidencia_id` (evidencia mas relevante: validada > pendiente > observada > rechazada). Con `para_agregar=True` devuelve el queryset base liviano para agregaciones. El texto libre tambien busca por nota de venta.
+- `sucursales_de_empresa(empresa)`: sucursales distintas para el filtro.
+- `armar_fila(remito, empresa, hoy)`: datos de presentacion (limite, alerta, dias, digital).
+- `buscar_remito_en_empresa(empresa, numero|remito_uid)`: busca solo en la empresa; prefiere pendiente y hoja mas reciente.
+- `marcar_recepcion_fisica(remito, user, observacion)`: idempotente (UPDATE condicional), crea evento `recepcion_fisica` solo la primera vez; no toca la Evidencia.
+- `revertir_recepcion_fisica(remito, user, motivo)`: limpia la recepcion; exige motivo; evento `reversion_recepcion`.
+
+## tracking/services/completar_erp.py
+
+Completa datos vacios de hojas ya importadas consultando el ERP (usado por el comando `completar_datos_erp`). Solo rellena `HojaRuta.sucursal`, `HojaRuta.deposito` y `Remito.nota_venta`; no pisa valores, no cambia estados, no crea/borra remitos ni toca recepcion/evidencias. Una transaccion por hoja, consultas al ERP fuera de ella.
+
+- `hojas_a_completar(empresa, numero)`: hojas con sucursal/deposito vacios o algun remito sin NV (incluye anuladas y cerradas).
+- `completar_empresa(empresa, dry_run, limit, numero, pausa, resultado)`: recorre las hojas, consulta `buscar_hoja_por_numero` via `consultar_erp`, completa y audita (evento `importacion`); acumula en `ResultadoCompletar`. Corta si el ERP no esta disponible o falla la configuracion.
+- `empresas_a_procesar(slug)`: la empresa pedida o todas las activas con `erp_identifier`.
+- `_calcular_cambios(...)`, `_aplicar(...)`: calculo de cambios (remito por `remito_uid`, si no por numero) y escritura atomica.
+
+## tracking/management/commands/completar_datos_erp.py
+
+Comando delgado sobre `completar_erp`: `python manage.py completar_datos_erp [--empresa slug] [--dry-run] [--limit N] [--numero ER...] [--pausa 0.1]`. Imprime totales en espanol y la lista de hojas no encontradas/saltadas. Tarea manual: NO va en el arranque del Procfile. Ver `docs/control_conformados.md`.
+
+## tracking/services/control_export.py
+
+Exportacion a Excel de remitos del Control de conformados (openpyxl, mismos estilos que `panel_exportar_excel`). Una sola consulta, sin limite de filas.
+
+- `exportar_remitos_excel(remitos, empresa, hoy, titulo, filtros_texto)`: genera el `.xlsx` (HDR, remito, cliente, subcliente, sucursal, deposito, tipo de transporte, transporte (empresa, solo terceros), chofer, vehiculo/flete, nota de venta, despacho, fecha limite, recepcion fisica fecha y usuario, estado digital, alerta, dias, observaciones); alerta coloreada; textos que parecen formulas se guardan como texto.
+- `_fila_excel(...)`, `_celda_segura(...)`: armado de la fila (reusa `armar_fila`) y escritura segura de celdas.
+
+## tracking/services/torre_control.py
+
+Torre de control: indicadores calculados con agregaciones en base de datos (Count/Avg con filter) sobre `remitos_de_control(para_agregar=True)`.
+
+- `filtros_torre_desde_querydict(data, hoy)`: normaliza desde/hasta (default ultimos 60 dias), sucursal, transporte y fisico.
+- `calcular_torre(empresa, filtros, hoy)`: devuelve `kpis`, `meses`, `sucursales`, `por_tipo` (propio vs terceros) y `por_transporte` (tipo, empresa solo para terceros, chofer, vehiculo); % fisico y % digital validado por separado.
+- `remitos_torre(empresa, filtros, hoy)`: queryset de detalle para exportar con los mismos filtros.
+- `_base`, `_metricas`, `_completar`, `_pct`, `_dias`: anotaciones (digital validado, dias transcurridos), agregados comunes y formato.
+
+## tracking/views_control.py
+
+Vistas delgadas de Control de conformados (rutas bajo `/panel/control/`).
+
+- `control_conformados(...)`: bandeja paginada con filtros; visible con `can_ver_control_conformados`.
+- `control_exportar_excel(...)`: exporta la bandeja con los mismos filtros (permiso de la bandeja, empresa activa).
+- `control_torre(...)` / `control_torre_exportar(...)`: Torre de control y su exportacion; exigen `can_ver_torre` (via `_empresa_para_torre`).
+- `_recibir_desde_erp(...)`: si el remito no esta cargado, aplica el limite de frecuencia por usuario y llama a `recibir_remito_desde_erp`; devuelve el resultado o el mensaje amigable.
+- `control_recepcion(...)`: pantalla del operador (pistola/manual/QR con camara); interpreta el codigo reutilizando `_extract_remito_oid_from_qr` y `_format_manual_remito` de `views.py`.
+- `control_recepcion_marcar(...)`: POST, marca recibido desde la bandeja (redireccion `next` validada).
+- `control_recepcion_revertir(...)`: POST, solo jefatura, motivo obligatorio.
+
 ## tracking/views.py
 
 Vistas HTTP iniciales para panel y portales publicos.
@@ -330,6 +484,7 @@ Vistas HTTP iniciales para panel y portales publicos.
 - `login_view(...)`: autentica usuarios internos.
 - `logout_view(...)`: cierra sesion de usuario.
 - `panel_usuarios(...)`: listado de usuarios internos con acciones CRUD.
+- `descargar_evidencia(...)`: ahora exige `can_ver_conformado_digital` y admite `?inline=1` para ver imagenes/PDF en el navegador. `panel_permisos` y `panel_home` incluyen el flag de recepcion fisica / acceso al control.
 - `panel_descargar_plantilla_usuarios(...)`: genera plantilla Excel con hoja de usuarios, roles, empresas e instrucciones.
 - `panel_importar_usuarios(...)`: importa usuarios desde Excel usando rol y empresas autorizadas.
 - `panel_permisos(...)`: muestra matriz de permisos por rol.
@@ -347,6 +502,7 @@ Vistas HTTP iniciales para panel y portales publicos.
 - `conformados_portal(...)`: valida acceso publico por `{empresa_slug}-{canal}` + oid y registra intentos a oids invalidos o inexistentes.
 - `conformados_portal(...)`: rechaza rutas antiguas como `/conformados/logistica/{oid}/` para evitar mezclar errores de formato con hojas no importadas.
 - `panel_importar_pdf(...)`: exige empresa autorizada, recibe el PDF, llama al servicio de importacion y redirige al panel.
+- `panel_importar_erp(...)`: usa la empresa activa y el permiso de importacion; el usuario ingresa solo el numero de entrega reparto, previsualiza (consulta al ERP segun `Empresa.erp_identifier`, sin escribir en base) y luego confirma; la confirmacion exige que la misma empresa+numero haya sido previsualizada en la sesion (`erp_import_preview`) y re-consulta el ERP al importar. Errores se muestran en el formulario, nunca como 500.
 - `panel_importar_pdf(...)`: permite previsualizar cabecera/remitos del PDF, guarda una copia temporal en storage y luego confirma la importacion sin volver a seleccionar archivo.
 - `panel_importar_excel(...)`: exige empresa autorizada, permite previsualizar Excel/CSV, guarda una copia temporal en storage y luego confirma la importacion sin volver a seleccionar archivo.
 - `panel_exportar_excel(...)`: exporta en una sola planilla el listado de hojas de ruta filtradas por estado, numero de entrega y fechas opcionales elegidas al exportar, con conteos de remitos/evidencias para comparacion operativa.
@@ -383,6 +539,7 @@ Define endpoints iniciales del modulo tracking.
 - ``: redireccion raiz hacia panel.
 - `accounts/login/`: login del panel interno.
 - `accounts/logout/`: cierre de sesion.
+- `panel/control/exportar/` (`panel-control-exportar`), `panel/control/torre/` (`panel-control-torre`) y `panel/control/torre/exportar/` (`panel-control-torre-exportar`): exportacion de la bandeja y Torre de control.
 - `dashboard/`: dashboard interno de auditoria y KPIs.
 - `panel/`: panel operativo interno.
 - `panel/permisos/`: matriz de permisos por rol.
@@ -395,12 +552,16 @@ Define endpoints iniciales del modulo tracking.
 - `panel/empresas/<empresa_slug>/hojas/<oid>/`: detalle de hoja con identidad empresa + oid.
 - `panel/hojas/<oid>/`: detalle legado de hoja; se conserva por compatibilidad y usa scope de empresas autorizadas.
 - `panel/importar/pdf/`: formulario y procesamiento de importacion de PDF.
+- `panel/importar/erp/`: importacion por numero de entrega reparto consultando la API del ERP.
 - `panel/exportar/excel/`: descarga Excel del listado de hojas de ruta aplicando los filtros vigentes.
 - `panel/evidencias/`: listado de evidencias para revision.
 - `panel/evidencias/<id>/validar/`: formulario de validacion administrativa.
 - `panel/auditoria/hr-no-cargadas/`: auditoria interna de intentos a hojas de ruta inexistentes.
 - `panel/auditoria/remitos/`: listado transversal de remitos con filtros y acceso a cronologia.
 - `panel/auditoria/remitos/<id>/`: detalle del remito con linea de tiempo y evidencias historicas.
+- `panel/control/`: bandeja Control de conformados (`views_control.control_conformados`).
+- `panel/control/recepcion/`: pantalla de recepcion fisica (`views_control.control_recepcion`).
+- `panel/control/remitos/<id>/recibir/` y `.../revertir/`: POST de marcar recibido / revertir (solo jefatura).
 - `panel/empresas/<empresa_slug>/hojas/<oid>/cerrar/`: confirmacion de cierre de hoja con identidad empresa + oid.
 - `panel/hojas/<oid>/cerrar/`: cierre legado de hoja; se conserva por compatibilidad y usa scope de empresas autorizadas.
 - `conformados/<empresa_slug>-<canal>/<oid>/`: portal publico por empresa, canal y hoja.
@@ -464,6 +625,22 @@ Migracion fundacional multiempresa.
 - asigna registros historicos a Pharmacenter como empresa inicial.
 - reemplaza unicidad global de `HojaRuta.oid` por unicidad compuesta `empresa + oid`.
 
+## tracking/migrations/0015_remito_nota_venta.py
+
+Agrega `Remito.nota_venta`.
+
+## tracking/migrations/0016_role_can_ver_torre.py
+
+Agrega `RoleDefinition.can_ver_torre` y lo activa en el rol `jefe` (RunPython).
+
+## tracking/migrations/0014_control_conformados.py
+
+Agrega parametros de `Empresa`, `sucursal`/`deposito` en `HojaRuta`, campos de recepcion fisica en `Remito`, `RoleDefinition.can_recepcion_fisica` (activado en `deposito` y `jefe` por RunPython) y los nuevos tipos de `EventoTrazabilidad`.
+
+## tracking/migrations/0013_empresa_erp_identifier_seed.py
+
+Migracion de datos: completa `Empresa.erp_identifier` solo si esta vacio (`pharmacenter`=`pharma`, `salud_renal`=`saludrenal`, `dynamic`=`dynamic`). Fenix no existe como Empresa; al crearla desde el admin se debe cargar `fenix`. Reversa sin efecto.
+
 ## tracking/migrations/0009_role_audit_remitos.py
 
 Migracion de permiso granular para auditoria.
@@ -475,7 +652,8 @@ Migracion de permiso granular para auditoria.
 
 Template del panel operativo interno.
 
-- agrupa accesos operativos a importacion PDF, evidencias, auditoria de remitos, HR no cargadas y usuarios.
+- agrupa accesos operativos a importacion PDF, importacion desde ERP, evidencias, auditoria de remitos, HR no cargadas y usuarios.
+- accesos "Control de conformados", "Recepcion fisica" y "Torre de control" (esta ultima solo con `can_ver_torre`).
 - mantiene tabla de hojas de ruta paginada de a 20, con busqueda por numero de entrega y accesos rapidos a todas/abiertas/cerradas.
 - muestra empresa en el listado y enlaza detalle/cierre por `empresa_slug + oid`.
 - permite exportar el listado filtrado a Excel con fechas opcionales solo en el formulario de exportacion.
@@ -555,9 +733,41 @@ Template para validar, observar o rechazar una evidencia.
 
 Template para confirmar el cierre operativo de una hoja con alerta cuando existen remitos pendientes.
 
+## templates/tracking/control_conformados.html
+
+Bandeja Bootstrap (mobile-first, tabla responsive) de Control de conformados: filtros, columnas HDR/remito/nota de venta/cliente/sucursal-deposito/transporte (badge Tercero + empresa o Propio)/chofer-vehiculo/despacho/entrega estimada (limite)/fisico/digital/alerta/dias (limite y dias ocultos en celular) y acciones; botones Exportar Excel y Torre de control. Incluye `_control_acciones.html` y `_control_badges.html`.
+
+## templates/tracking/control_recepcion.html
+
+Pantalla del operador: campo con autofocus (pistola + Enter o escritura manual), boton de camara con `jsQR`/`BarcodeDetector` (mismo lector que el portal, script propio minimo), tarjeta de resultado (con aviso "Se importo la hoja ER... automaticamente" cuando la hoja se trajo del ERP) y ultimas recepciones del usuario.
+
+## templates/tracking/_control_acciones.html
+
+Parcial de acciones por remito: Marcar recibido, Ver conformado (`?inline=1`), Detalle (auditoria) y Revertir (jefatura, con motivo).
+
+## templates/tracking/_control_badges.html
+
+Parcial con el badge de alerta (SIN CONFORMAR / CONSULTAR / En plazo).
+
+## templates/tracking/control_torre.html
+
+Torre de control (Bootstrap, mobile-first): filtros, KPIs, alertas, propio vs terceros, volumen por mes con barras `progress`, tablas por sucursal/deposito y por transporte. `@media print` minimo y boton `window.print()`.
+
+## tracking/tests/test_control_conformados.py
+
+Tests (Django `TestCase`, base temporal): reglas de alerta con distintos parametros, coherencia filtro SQL vs regla pura, aislamiento por empresa, bandeja sin restriccion por conformado, permisos por rol, idempotencia de la recepcion, reversion solo jefe, vista solo lectura del conformado digital e importacion con sucursal/deposito sin romper PDF/CSV.
+
+## templates/tracking/_hoja_preview.html
+
+Parcial Bootstrap con la previsualizacion de hoja (cabecera, sucursal/deposito si existen, + tabla de remitos con nota de venta) a partir de `preview`; compartido por `importar_pdf.html` e `importar_erp.html`.
+
+## templates/tracking/importar_erp.html
+
+Template Bootstrap mobile-first para importar por numero de entrega reparto: muestra empresa y tenant del ERP (avisa si falta), boton Previsualizar y, tras previsualizar, Confirmar importacion.
+
 ## templates/tracking/importar_pdf.html
 
-Template Bootstrap para subir PDF, previsualizar datos detectados y confirmar importacion.
+Template Bootstrap para subir PDF, previsualizar datos detectados y confirmar importacion (la tabla de previsualizacion es el parcial `_hoja_preview.html`).
 
 - despues de previsualizar muestra el archivo temporal listo para importar sin re-seleccionarlo.
 - muestra `remito_uid`/OID de remito en la previsualizacion cuando el PDF lo trae.
@@ -624,3 +834,21 @@ Todos los templates del proyecto deben ser responsive mobile-first.
 - priorizar navegacion y formularios para uso en celular.
 - no usar dependencias CDN para Bootstrap CSS/JS; se deben servir desde `static/`.
 - se permite CDN unicamente para `bootstrap-icons`.
+
+## android-app/
+
+Prototipo Android independiente conectado a la API Django `mobile_api/`. Usa Kotlin, Compose Material 3, SDK minimo 24 y objetivo 37. Incluye remito directo, alternativa por hoja, captura/previsualizacion, cola Room/WorkManager, Mis envios y avisos locales. Bootstrap sigue reservado al frontend web existente.
+
+- `android-app/README.md`: instalacion, apertura en Android Studio, verificacion, alcance de avisos locales y pendientes de firma y API.
+- `android-app/docs/estructura.md`: inventario por archivo importante y responsabilidades de los paquetes reservados.
+- `android-app/settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`: configuracion aislada del build.
+- `android-app/gradle/libs.versions.toml`: versiones fijas de plugins y dependencias.
+- `android-app/gradlew`, `gradlew.bat`, `gradle/wrapper/`: arranque reproducible de Gradle con checksum de distribucion.
+- `android-app/app/build.gradle.kts`: modulo Android, SDKs, Compose, KSP y optimizacion release.
+- `android-app/app/src/main/AndroidManifest.xml`: Application/Activity inicial, FileProvider, permisos de camara/avisos/vibracion, HTTPS y backups deshabilitados.
+- `android-app/app/src/main/res/values/strings.xml`: nombre inicial de la app.
+- `android-app/app/src/main/res/xml/data_extraction_rules.xml`: excluye backups y transferencias de datos en Android 12+.
+- `android-app/app/proguard-rules.pro`: reserva de reglas R8 especificas.
+- `android-app/local.properties.example`, `.gitignore`: referencia SDK e ignorados locales.
+
+La API implementada y el inventario de funciones/clases estan en `docs/api_app_android.md`, `docs/estructura_api_android.md` y `android-app/docs/estructura.md`. La cola Room es temporal en el dispositivo; PostgreSQL y el bucket siguen siendo los destinos del servidor. Requiere desplegar backend y migracion `mobile_api.0001` antes de probar el APK contra Railway.

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}Importar desde el ERP{% endblock %}
+
+{% block content %}
+<section class="brand-card bg-white p-3 p-lg-4">
+    <h1 class="h4 mb-1">Importar Hoja de Ruta desde el ERP</h1>
+    <p class="text-secondary">Empresa: <strong>{{ empresa.name }}</strong>{% if tenant %} <span class="badge text-bg-light">ERP: {{ tenant }}</span>{% endif %}</p>
+    {% if not tenant %}
+        <div class="alert alert-warning">Esta empresa no tiene configurado el identificador del ERP (tenant). Pedile al administrador que lo cargue para poder importar desde el ERP.</div>
+    {% endif %}
+    <form method="post" class="row g-3" novalidate>
+        {% csrf_token %}
+        <div class="col-12 col-md-6">
+            {{ form.numero_hoja.label_tag }}
+            <input type="text" name="numero_hoja" id="{{ form.numero_hoja.id_for_label }}" maxlength="24"
+                   class="form-control form-control-lg{% if form.numero_hoja.errors %} is-invalid{% endif %}"
+                   placeholder="ER0010017635" autocomplete="off" autocapitalize="characters"
+                   value="{{ form.numero_hoja.value|default:'' }}" required>
+            {% for error in form.numero_hoja.errors %}
+                <div class="invalid-feedback d-block">{{ error }}</div>
+            {% endfor %}
+        </div>
+        <p class="text-secondary mb-0">Escribi solo el numero de entrega reparto. Primero previsualiza para revisar la cabecera y los remitos; despues confirma la importacion.</p>
+        <div class="col-12 d-flex flex-wrap gap-2 align-items-center">
+            <button class="btn btn-primary flex-fill flex-sm-grow-0" type="submit" name="action" value="preview">Previsualizar</button>
+            {% if preview %}
+                <button class="btn btn-success flex-fill flex-sm-grow-0" type="submit" name="action" value="import">Confirmar importacion</button>
+            {% endif %}
+            <a class="btn btn-outline-secondary flex-fill flex-sm-grow-0" href="/panel/">Volver</a>
+        </div>
+    </form>
+</section>
+
+{% if preview %}
+{% include "tracking/_hoja_preview.html" %}
+{% endif %}
+{% endblock %}

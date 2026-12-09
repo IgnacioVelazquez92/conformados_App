@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Descargar app Android{% endblock %}
+{% block extra_head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-8 col-lg-6">
+    <div class="card shadow-sm mb-3">
+      <div class="card-body text-center">
+        <i class="bi bi-phone display-4 text-primary" aria-hidden="true"></i>
+        <h1 class="h3 mt-2">App Android de Conformados</h1>
+        {% if release %}
+          <p class="text-muted mb-3">Versión {{ release.version }} · {{ release.tamano|filesizeformat }}</p>
+          <a class="btn btn-primary btn-lg w-100" href="{% url 'descargar_apk' %}"><i class="bi bi-download"></i> Descargar app Android</a>
+        {% else %}
+          <div class="alert alert-warning mb-0" role="alert">Todavía no hay una versión publicada. Consultá con administración.</div>
+        {% endif %}
+      </div>
+    </div>
+    <div class="card shadow-sm mb-3">
+      <div class="card-body">
+        <h2 class="h5">Cómo instalarla</h2>
+        <ol class="mb-0">
+          <li>Tocá <strong>Descargar app Android</strong> y abrí el archivo al terminar.</li>
+          <li>Si el teléfono lo pide, permití <strong>instalar apps de orígenes desconocidos</strong> para tu navegador.</li>
+          <li>Tocá <strong>Instalar</strong> y abrí la app.</li>
+          <li>En <em>Conectá tu app</em> pegá la dirección de abajo.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <h2 class="h5">Dirección del sistema</h2>
+        <div class="input-group">
+          <input id="server-url" class="form-control" type="text" value="{{ server_url }}" readonly aria-label="Dirección del sistema">
+          <button class="btn btn-outline-primary" type="button" id="copy-url"><i class="bi bi-clipboard"></i> Copiar</button>
+        </div>
+        <div id="copy-ok" class="form-text text-success d-none">Copiada.</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+document.getElementById("copy-url").addEventListener("click", function () {
+  var input = document.getElementById("server-url");
+  input.select();
+  (navigator.clipboard ? navigator.clipboard.writeText(input.value) : Promise.resolve(document.execCommand("copy")))
+    .then(function () { document.getElementById("copy-ok").classList.remove("d-none"); });
+});
+</script>
+{% endblock %}

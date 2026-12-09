@@ -1,0 +1,3 @@
+# Copiar como local.properties y ajustar en cada equipo (Android Studio lo genera).
+# Windows usa barras / y escapa el separador de unidad.
+sdk.dir=C\:/Users/TU_USUARIO/AppData/Local/Android/Sdk

@@ -36,6 +36,14 @@ class Empresa(models.Model):
     brand_color = models.CharField(max_length=20, blank=True)
     accent_color = models.CharField(max_length=20, blank=True)
     erp_identifier = models.CharField(max_length=120, blank=True)
+    dias_vencimiento_conformado = models.PositiveSmallIntegerField(
+        default=2,
+        help_text="Dias desde la fecha de despacho de la hoja hasta la fecha limite del conformado fisico.",
+    )
+    dias_aviso_consulta = models.PositiveSmallIntegerField(
+        default=2,
+        help_text="Dias de anticipacion al vencimiento desde los que un remito sin recepcion fisica pasa a CONSULTAR.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -62,6 +70,8 @@ class HojaRuta(models.Model):
     chofer = models.CharField(max_length=120, blank=True)
     acompanante = models.CharField(max_length=120, blank=True)
     transporte = models.CharField(max_length=120, blank=True)
+    sucursal = models.CharField(max_length=120, blank=True)
+    deposito = models.CharField(max_length=120, blank=True)
     estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.IMPORTADA)
     motivo_anulacion = models.TextField(blank=True)
     archivo_pdf_original = models.FileField(upload_to=hoja_ruta_pdf_upload_to, blank=True, max_length=200)
@@ -83,6 +93,8 @@ class RoleDefinition(models.Model):
     can_import_pdf = models.BooleanField(default=False)
     can_review_evidence = models.BooleanField(default=False)
     can_audit_remitos = models.BooleanField(default=False)
+    can_recepcion_fisica = models.BooleanField(default=False)
+    can_ver_torre = models.BooleanField(default=False)
     can_close_hoja = models.BooleanField(default=False)
     can_anular_hoja = models.BooleanField(default=False)
     can_manage_users = models.BooleanField(default=False)
@@ -103,6 +115,8 @@ class RoleDefinition(models.Model):
             "can_import_pdf": self.can_import_pdf,
             "can_review_evidence": self.can_review_evidence,
             "can_audit_remitos": self.can_audit_remitos,
+            "can_recepcion_fisica": self.can_recepcion_fisica,
+            "can_ver_torre": self.can_ver_torre,
             "can_close_hoja": self.can_close_hoja,
             "can_anular_hoja": self.can_anular_hoja,
             "can_manage_users": self.can_manage_users,
@@ -127,6 +141,8 @@ class RoleDefinition(models.Model):
             "can_import_pdf": False,
             "can_review_evidence": False,
             "can_audit_remitos": False,
+            "can_recepcion_fisica": False,
+            "can_ver_torre": False,
             "can_close_hoja": False,
             "can_anular_hoja": False,
             "can_manage_users": False,
@@ -154,7 +170,15 @@ class Remito(models.Model):
     direccion = models.CharField(max_length=250)
     observacion = models.TextField(blank=True)
     fecha = models.DateField(null=True, blank=True)
+    nota_venta = models.CharField(max_length=50, blank=True)
     estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.PENDIENTE)
+    # Conformado FISICO: el remito original volvio al deposito. Independiente de la Evidencia (conformado digital).
+    # La historia completa (marcas y reversiones) queda en EventoTrazabilidad; aca solo el estado vigente.
+    recepcion_fisica_at = models.DateTimeField(null=True, blank=True)
+    recepcion_fisica_por = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="remitos_recibidos"
+    )
+    recepcion_fisica_obs = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -246,6 +270,8 @@ class EventoTrazabilidad(models.Model):
         RECHAZO = "rechazo", "Rechazo"
         CIERRE = "cierre", "Cierre"
         ANULACION = "anulacion", "Anulacion"
+        RECEPCION_FISICA = "recepcion_fisica", "Recepcion fisica"
+        REVERSION_RECEPCION = "reversion_recepcion", "Reversion de recepcion fisica"
 
     hoja_ruta = models.ForeignKey(HojaRuta, on_delete=models.CASCADE, related_name="eventos")
     empresa = models.ForeignKey(Empresa, on_delete=models.PROTECT, related_name="eventos")
