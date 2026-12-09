@@ -1,6 +1,6 @@
 # Temario de Capacitación — Sistema de Conformados
 
-Duración estimada total: **90 minutos** (ajustable). Pensado para una sesión con los tres perfiles presentes, con bloques que cada uno puede priorizar según su rol.
+Duración estimada total: **110 minutos** (ajustable). Pensado para una sesión con los tres perfiles presentes, con bloques que cada uno puede priorizar según su rol.
 
 ---
 
@@ -48,6 +48,17 @@ Duración estimada total: **90 minutos** (ajustable). Pensado para una sesión c
 ## Bloque 8 — Usuarios y permisos (5 min) — *dirigido a Admin*
 - Roles y qué controla cada permiso
 - Alta de usuarios e importación masiva
+
+## Bloque 9 — Control de conformados y Torre (10 min) — *dirigido a Jefes y Depósito*
+- Bandeja de control, recepción física y filtro de sucursal en las pantallas del panel
+- Torre de control: tarjetas, propio vs. terceros, sucursales y depósitos
+- "Sin dato" y el botón **Completar datos del ERP** (lotes de 40, repetir hasta terminar)
+
+## Bloque 10 — App Android (10 min) — *dirigido a operadores y choferes*
+- Descarga desde `/app/`, instalación y conexión con la dirección del sistema
+- Escanear remito (sin elegir empresa) y elegir hoja si hay varias coincidencias
+- Escanear conformado: recorte inteligente, mejora de legibilidad, vista previa y "Volver a escanear"
+- Mis envíos y sus estados; actualizar instalando el APK nuevo encima
 
 ## Cierre — Reglas clave + preguntas (5 min)
 - Repaso de las reglas que todo usuario debe recordar

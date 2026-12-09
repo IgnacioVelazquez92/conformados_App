@@ -495,12 +495,13 @@ Vistas HTTP iniciales para panel y portales publicos.
 - `panel_crear_usuario(...)`: alta de usuarios internos.
 - `panel_editar_usuario(...)`: edicion de usuarios internos.
 - `panel_eliminar_usuario(...)`: eliminacion de usuarios internos.
-- `dashboard(...)`: muestra dashboard principal en `/dashboard/` con filtros de fecha/estado/entrega, KPIs de hojas/remitos/evidencias y grafico diario de hojas cargadas, siempre limitado por empresas autorizadas.
-- `panel_home(...)`: muestra panel operativo en `/panel/` con accesos de gestion, listado paginado de hojas de ruta por empresa y filtros por entrega/estado sin filtro de fecha implicito.
+- `dashboard(...)`: muestra dashboard principal en `/dashboard/` con filtros de fecha/estado/sucursal/entrega, KPIs de hojas/remitos/evidencias y grafico diario de hojas cargadas, siempre limitado por empresas autorizadas.
+- `panel_home(...)`: muestra panel operativo en `/panel/` con accesos de gestion, listado paginado de hojas de ruta por empresa y filtros por entrega/estado/sucursal sin filtro de fecha implicito.
 - `panel_hoja_detalle(...)`: muestra detalle de hoja por empresa + oid con filtros de remitos y contexto operativo.
-- `panel_evidencias(...)`: lista evidencias recientes para revision administrativa dentro de las empresas permitidas.
+- `panel_evidencias(...)`: lista evidencias recientes para revision administrativa dentro de las empresas permitidas, con filtros por remito, estado y sucursal.
 - `panel_auditoria_hr_no_cargadas(...)`: lista intentos de acceso a hojas de ruta no cargadas, con filtros por fecha, canal e identificador.
-- `panel_auditoria_remitos(...)`: lista transversal de remitos de las empresas permitidas con filtros de estado y conformado.
+- `panel_auditoria_remitos(...)`: lista transversal de remitos de las empresas permitidas con filtros de estado, conformado y sucursal.
+- `_sucursal_param(...)` / `_sucursales_opciones(...)`: leen el filtro `sucursal` del GET y listan las sucursales de la empresa activa (reutilizan `sucursales_de_empresa`); los usan panel, dashboard, evidencias, auditoria de remitos y `panel_exportar_excel`.
 - `panel_auditoria_remito_detalle(...)`: muestra cronologia de eventos, evidencias e intentos de un remito.
 - `conformados_portal(...)`: valida acceso publico por `{empresa_slug}-{canal}` + oid y registra intentos a oids invalidos o inexistentes.
 - `conformados_portal(...)`: rechaza rutas antiguas como `/conformados/logistica/{oid}/` para evitar mezclar errores de formato con hojas no importadas.
@@ -660,6 +661,7 @@ Template del panel operativo interno.
 - accesos "Control de conformados", "Recepcion fisica" y "Torre de control" (esta ultima solo con `can_ver_torre`).
 - mantiene tabla de hojas de ruta paginada de a 20, con busqueda por numero de entrega y accesos rapidos a todas/abiertas/cerradas.
 - muestra empresa en el listado y enlaza detalle/cierre por `empresa_slug + oid`.
+- filtra tambien por sucursal (select con las sucursales de la empresa activa), conservado en paginacion, accesos rapidos y exportacion.
 - permite exportar el listado filtrado a Excel con fechas opcionales solo en el formulario de exportacion.
 - enlaza al dashboard para lectura de KPIs sin mezclar responsabilidades operativas.
 
@@ -667,7 +669,7 @@ Template del panel operativo interno.
 
 Template del dashboard interno de auditoria.
 
-- muestra filtros por fecha, estado y numero de entrega.
+- muestra filtros por fecha, estado, sucursal y numero de entrega.
 - muestra KPIs de hojas de ruta cargadas, remitos totales, remitos con evidencia, evidencia aprobada y evidencias sin auditar.
 - separa el KPI de `HR no cargadas` como auditoria externa al circuito operativo y enlaza a su detalle.
 - renderiza con Chart.js un grafico de barras de hojas cargadas por dia.
@@ -721,7 +723,7 @@ Template para confirmar y ejecutar la eliminacion de un usuario.
 
 ## templates/tracking/panel_evidencias.html
 
-Template basico para listar evidencias y acceder a su revision.
+Template basico para listar evidencias y acceder a su revision. Filtra por remito, estado y sucursal (conservados al paginar).
 
 - muestra la fecha del remito con fallback `-` cuando el dato no fue importado o aun no existe.
 - muestra empresa para separar evidencias en vistas corporativas.
@@ -756,6 +758,10 @@ Parcial con el badge de alerta (SIN CONFORMAR / CONSULTAR / En plazo).
 ## templates/tracking/control_torre.html
 
 Torre de control (Bootstrap estandar, mobile-first, cards y `table table-hover` dentro de `table-responsive`): filtros en card, aviso + boton "Completar datos del ERP" (solo con permiso y datos pendientes), KPIs en cards, propio vs terceros, volumen por mes con `progress`, sucursales con subfilas por deposito ("Sin dato" como badge) y desempeno por transporte con badges de tipo. `@media print` minimo y boton `window.print()`.
+
+## tracking/tests/test_filtro_sucursal.py
+
+Verifica el filtro de sucursal en panel de hojas, dashboard, revision de evidencias, auditoria de remitos y exportacion Excel (incluye sucursal inexistente sin error).
 
 ## tracking/tests/test_torre_completar_erp.py
 

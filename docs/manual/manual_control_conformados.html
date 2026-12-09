@@ -95,6 +95,14 @@
   <li><strong>Revertir recepción</strong> (solo Jefe): deshace una recepción marcada por error.</li>
 </ul>
 <p>Filtros: texto libre (remito, nota de venta, cliente, hoja), físico, digital, alerta y sucursal. <strong>Exportar Excel</strong> respeta los filtros aplicados.</p>
+<h3>Filtro de sucursal en otras pantallas</h3>
+<p>El selector <strong>Sucursal</strong> (con las sucursales de la empresa activa, opción <em>Todas</em>) también está en:</p>
+<ul>
+  <li><strong>Panel</strong> (listado de hojas de ruta): se conserva al paginar, en los botones Todas/Abiertas/Cerradas y en <strong>Exportar listado</strong>.</li>
+  <li><strong>Dashboard</strong>: los indicadores y el gráfico se calculan solo con las hojas de esa sucursal.</li>
+  <li><strong>Revisión de evidencias</strong> y <strong>Auditoría de remitos</strong>: se conserva al paginar.</li>
+</ul>
+<p>La sucursal sale del ERP. Las hojas importadas hace tiempo pueden no tenerla: ver <em>Completar datos del ERP</em> en la sección 7.</p>
 
 <h2>6. Alertas</h2>
 <p>El plazo se cuenta desde el despacho (por defecto <strong>2 días</strong>; se cambia desde el admin).</p>
@@ -105,23 +113,68 @@
 </table>
 
 <h2>7. Solo para Jefes: Torre de control</h2>
-<p>Panel → <strong>Torre de control</strong>. Indicadores para decidir: remitos totales, pendientes de recepción, en alerta,
-demora promedio, % recibido físico y % digital validado.</p>
-<figure><img src="img/torre_d.png" alt="Torre de control"><figcaption>Torre con comparación propio vs. terceros, volumen por mes y resumen por sucursal.</figcaption></figure>
+<p>Panel → <strong>Torre de control</strong>. Reúne los indicadores para decidir, en este orden:</p>
 <ul>
-  <li>Filtros por fechas de despacho, sucursal, transporte y estado físico.</li>
-  <li><strong>Propio vs. terceros</strong>: sirve de evidencia para negociar convenios con terceros.</li>
+  <li><strong>Tarjetas de resumen</strong>: remitos, recibido físico, digital validado, demora promedio y en alerta (se pinta de rojo solo si hay alertas).</li>
+  <li><strong>Filtros</strong>: fechas de despacho (por defecto los últimos 60 días), sucursal, tipo de transporte y estado físico. Botones <em>Aplicar</em> y <em>Limpiar</em>.</li>
+  <li><strong>Propio vs. terceros</strong>: porcentaje de recibido físico y digital validado, demora y alertas. Sirve de evidencia para negociar convenios con terceros.</li>
+  <li><strong>Volumen por mes de despacho</strong>: remitos recibidos y pendientes.</li>
+  <li><strong>Sucursales y depósitos</strong>: cada sucursal con su total y, debajo, sus depósitos.</li>
   <li><strong>Desempeño por transporte</strong>: terceros agrupados por empresa; propio por chofer y vehículo.</li>
-  <li><strong>Imprimir / PDF</strong> y <strong>Exportar Excel</strong> disponibles arriba.</li>
+  <li>Arriba: <strong>Imprimir / PDF</strong>, <strong>Exportar Excel</strong> e <strong>Ir a la bandeja</strong>.</li>
 </ul>
+<div class="box"><strong>Sin dato.</strong> Si una hoja no tiene sucursal o depósito cargados, aparece como <em>Sin dato</em> al final de la lista de sucursales. No es un error: son hojas importadas antes de que el sistema guardara esos datos.</div>
+<h3>Completar datos del ERP</h3>
+<p>Si hay hojas con sucursal, depósito o nota de venta vacíos, la Torre muestra un aviso amarillo con el botón <strong>Completar datos del ERP</strong> (solo lo ve el Jefe).</p>
+<ol>
+  <li>Tocá el botón. Revisa hasta <strong>40 hojas</strong> por vez de la empresa activa y completa lo que esté vacío.</li>
+  <li>Al terminar, un mensaje indica cuántas hojas completó, cuántas salteó o falló y <strong>cuántas faltan</strong>.</li>
+  <li>Si faltan, volvé a tocarlo hasta que diga <em>Recorrido terminado</em>.</li>
+</ol>
+<p>Solo rellena campos vacíos: nunca cambia datos ya cargados, ni el estado de la hoja, ni toca recepciones o evidencias. Cada hoja modificada deja un registro de auditoría. Las hojas que sigan en <em>Sin dato</em> no tienen esos datos en el ERP. Si el ERP no responde, el mensaje lo indica; lo ya procesado queda guardado y se puede reintentar.</p>
 
-<h2>8. Celular</h2>
+<h2>8. App Android</h2>
+<p>Para quien entrega (chofer propio o transportista): escanea el remito, <strong>escanea el conformado como documento</strong> y lo envía. No usa usuario ni contraseña.</p>
+<h3>Instalarla</h3>
+<ol>
+  <li>Desde el celular abrí la dirección del sistema seguida de <strong>/app/</strong> (ej.: <em>https://…/app/</em>). La página muestra la versión y el botón <strong>Descargar app Android</strong>.</li>
+  <li>Abrí el archivo descargado. Si el teléfono lo pide, permití <strong>instalar apps de orígenes desconocidos</strong> para tu navegador (y, si aparece, el aviso de apps de desarrolladores no verificados).</li>
+  <li>Tocá <strong>Instalar</strong> y abrí la app.</li>
+  <li>En <em>Conectá tu app</em> pegá la <strong>dirección del sistema</strong> (en <em>/app/</em> hay un botón <em>Copiar</em>) y tocá <strong>Conectar</strong>. Se hace una sola vez.</li>
+</ol>
+<div class="box warn">Para escanear conformados el teléfono necesita <strong>Google Play Services</strong>. Si no lo tiene, la app avisa que no puede abrir el escáner de documentos.</div>
+<h3>Cargar un conformado</h3>
+<ol>
+  <li>En <strong>Entregar</strong> tocá <strong>Escanear remito</strong> y leé el QR del remito. Si no podés, escribí el <strong>número de remito</strong> (ej.: 00009-00028315) o pegá su OID y tocá <strong>Buscar remito</strong>. <strong>No hay que elegir empresa</strong>: el sistema busca solo.</li>
+  <li>Si el remito figura en más de una hoja o empresa, aparece <strong>Elegí la hoja de ruta</strong>: tocá la que corresponde. También podés abrir una hoja completa con <em>Abrir hoja de ruta</em> (QR, link, número ER u OID).</li>
+  <li>Tocá <strong>Escanear conformado</strong>. El escáner <strong>recorta con la forma real del documento, lo endereza y mejora el contraste</strong> para que se lea bien. Es la única forma de cargarlo: no se usa la cámara común ni fotos de la galería.</li>
+  <li>Revisá la <strong>vista previa</strong>. Si no se lee bien, tocá <strong>Volver a escanear</strong>. Si está bien, marcá <em>Revisé la imagen y confirmo que es legible</em>.</li>
+  <li>Si el remito ya tenía evidencia, confirmá que querés agregar otra. Podés sumar un comentario.</li>
+  <li>Tocá <strong>Enviar conformado</strong>. Se guarda en el teléfono y se sube cuando hay conexión; <strong>todavía no está validado</strong>.</li>
+</ol>
+<p><strong>No se pudo entregar:</strong> activá ese interruptor, elegí el motivo y tocá <strong>Registrar no entregado</strong>. No cierra el remito.</p>
+<h3>Mis envíos</h3>
+<table>
+  <tr><th style="width:34%">Estado</th><th>Qué significa</th></tr>
+  <tr><td>En cola · esperando conexión</td><td>Guardado en el teléfono; se enviará solo. Podés tocar <em>Reintentar</em>.</td></tr>
+  <tr><td>Enviando</td><td>Subiendo en este momento.</td></tr>
+  <tr><td>Pendiente de revisión</td><td>Llegó al sistema; administración lo va a revisar.</td></tr>
+  <tr><td>Validado</td><td>Revisado y aprobado.</td></tr>
+  <tr><td>Observado / Rechazado</td><td>Hay un motivo: tocá <em>Volver a cargar</em> y escanealo de nuevo.</td></tr>
+  <tr><td>No entregado · intento registrado</td><td>Se informó que no se pudo entregar.</td></tr>
+  <tr><td>Requiere atención</td><td>Hubo un error: ver el mensaje y reintentar.</td></tr>
+</table>
+<p><em>Actualizar</em> refresca los estados; <em>Activar avisos</em> permite que la app avise cuando un envío cambia de estado.</p>
+<h3>Actualizar la app</h3>
+<p>Descargá el APK nuevo desde <em>/app/</em> e instalalo <strong>encima</strong> de la versión que ya tenés. No hace falta desinstalar y se conservan los envíos pendientes.</p>
+
+<h2>9. Pantallas web en el celular</h2>
 <div class="row2">
  <figure class="m"><img src="img/recepcion_res_m.png" alt=""><figcaption>Recepción</figcaption></figure>
  <figure class="m"><img src="img/bandeja_m.png" alt=""><figcaption>Bandeja</figcaption></figure>
 </div>
 
-<h2 class="pagebreak">9. Comparativa con la aplicación anterior (main.py)</h2>
+<h2 class="pagebreak">10. Comparativa con la aplicación anterior (main.py)</h2>
 <table>
   <tr><th style="width:34%">Función</th><th style="width:33%">Antes</th><th>Ahora</th></tr>
   <tr><td>Fuente de datos</td><td>Consulta directa a SQL Server con claves en el código</td><td>API del ERP, solo lectura, sin claves visibles</td></tr>
@@ -132,17 +185,20 @@ demora promedio, % recibido físico y % digital validado.</p>
   <tr><td>Transporte de terceros</td><td>No diferenciado</td><td>Mismo circuito que el propio, sin mostrar choferes ajenos</td></tr>
   <tr><td>Sucursal / depósito / nota de venta</td><td>No</td><td>Sí, visibles y filtrables</td></tr>
   <tr><td>Excel</td><td>Sí</td><td>Sí, con filtros</td></tr>
-  <tr><td>Torre de control</td><td>No</td><td>Sí (Jefe)</td></tr>
+  <tr><td>Torre de control</td><td>No</td><td>Sí (Jefe), con completado de sucursal/depósito desde el ERP</td></tr>
   <tr><td>Revertir una recepción</td><td>No</td><td>Sí (Jefe), con registro de auditoría</td></tr>
   <tr><td>Roles y auditoría</td><td>No</td><td>Sí: cada acción queda registrada</td></tr>
-  <tr><td>Celular</td><td>Limitado</td><td>Pantallas adaptadas; app Android en desarrollo</td></tr>
+  <tr><td>Celular</td><td>Limitado</td><td>Pantallas adaptadas y app Android (escáner de documentos, cola sin conexión)</td></tr>
 </table>
 
-<h2>10. Preguntas frecuentes</h2>
+<h2>11. Preguntas frecuentes</h2>
 <p><strong>Marqué un remito por error.</strong> Pedile a un Jefe que use <em>Revertir recepción</em>.</p>
 <p><strong>El remito no aparece.</strong> Escanealo en Recepción física: si el ERP lo tiene, se importa solo.</p>
 <p><strong>¿Subir la foto valida el conformado?</strong> No. Queda pendiente hasta que administración la revise.</p>
 <p><strong>¿Por qué no veo el chofer de un remito?</strong> Solo se muestra en transporte propio.</p>
+<p><strong>En la Torre veo "Sin dato" en sucursal.</strong> Es una hoja vieja sin esos datos: un Jefe puede usar <em>Completar datos del ERP</em>.</p>
+<p><strong>La app dice que no encuentra el remito.</strong> Revisá el número, o que la hoja no esté cerrada o anulada. Si el ERP no responde, reintentá en unos minutos.</p>
+<p><strong>La app no abre el escáner.</strong> Actualizá Google Play Services o consultá a soporte.</p>
 
 <p class="sub" style="margin-top:18px">Las capturas usan datos de demostración.</p>
 </body>
