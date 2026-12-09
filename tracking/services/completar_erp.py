@@ -39,13 +39,13 @@ class ResultadoCompletar:
     saltadas_formato: list[str] = field(default_factory=list)
     errores: list[str] = field(default_factory=list)  # "ER...: mensaje"
     cortado: str = ""  # mensaje si el ERP dejo de estar disponible
-    ultimo_pk: int = 0  # pk de la ultima hoja procesada (cursor para completar por lotes desde la web)
+    ultimo_pk: int = 0  # pk de la ultima hoja procesada (cursor de la tarea en segundo plano)
 
 
 def hojas_a_completar(empresa: Empresa, numero: str = "", desde_pk: int | None = None) -> QuerySet[HojaRuta]:
     """Hojas de la empresa con sucursal/deposito vacios o algun remito sin nota de venta (incluye anuladas).
 
-    Con `desde_pk` (modo lotes de la web) solo devuelve hojas con pk mayor, ordenadas por pk: asi un lote no vuelve a
+    Con `desde_pk` (tarea en segundo plano) solo devuelve hojas con pk mayor, ordenadas por pk: asi la tarea no vuelve a
     procesar hojas que el ERP tampoco tiene completas.
     """
     remito_sin_nv = Remito.objects.filter(hoja_ruta=OuterRef("pk"), nota_venta="")

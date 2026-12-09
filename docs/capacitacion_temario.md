@@ -52,7 +52,7 @@ Duración estimada total: **110 minutos** (ajustable). Pensado para una sesión 
 ## Bloque 9 — Control de conformados y Torre (10 min) — *dirigido a Jefes y Depósito*
 - Bandeja de control, recepción física y filtro de sucursal en las pantallas del panel
 - Torre de control: tarjetas, propio vs. terceros, sucursales y depósitos
-- "Sin dato" y el botón **Completar datos del ERP** (lotes de 40, repetir hasta terminar)
+- "Sin dato" y el botón **Completar datos del ERP** (en segundo plano, con barra de progreso; cancelar y reanudar)
 
 ## Bloque 10 — App Android (10 min) — *dirigido a operadores y choferes*
 - Descarga desde `/app/`, instalación y conexión con la dirección del sistema

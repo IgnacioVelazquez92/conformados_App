@@ -73,20 +73,52 @@
     </div>
 </form>
 
-{# Aviso y accion para completar datos del ERP #}
-{% if puede_completar_erp and pendientes_erp %}
+{# Completar datos del ERP en segundo plano: progreso, o aviso con el boton para iniciarlo #}
+{% if puede_completar_erp %}
+{% if tarea_erp %}
+<section class="card {% if tarea_erp.estado == 'terminada' %}border-success{% elif tarea_erp.estado == 'cortada' %}border-danger{% else %}border-warning{% endif %} mb-3 d-print-none" id="tarea-erp" data-estado-url="{% url 'panel-control-torre-completar-erp-estado' %}" data-activa="{{ tarea_erp.activa|yesno:'1,0' }}">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+            <div>
+                <strong>{% if tarea_erp.activa %}Completando datos desde el ERP en segundo plano{% else %}Completado de datos desde el ERP{% endif %}</strong>
+                <span class="badge {% if tarea_erp.estado == 'terminada' %}text-bg-success{% elif tarea_erp.estado == 'cortada' %}text-bg-danger{% elif tarea_erp.activa %}text-bg-warning{% else %}text-bg-secondary{% endif %} ms-1" id="tarea-estado">{{ tarea_erp.estado_display }}</span>
+                <div class="small text-secondary">Una hoja por vez; podés seguir trabajando. Solo se completan datos vacíos.</div>
+            </div>
+            <div class="d-flex gap-2">
+                <form method="post" action="{% url 'panel-control-torre-completar-erp-cancelar' %}" class="m-0{% if not tarea_erp.puede_cancelar %} d-none{% endif %}" id="tarea-cancelar">
+                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button class="btn btn-outline-secondary btn-sm" type="submit">Cancelar</button>
+                </form>
+                <form method="post" action="{% url 'panel-control-torre-completar-erp-reanudar' %}" class="m-0{% if not tarea_erp.puede_reanudar %} d-none{% endif %}" id="tarea-reanudar">
+                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button class="btn btn-warning btn-sm" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Reanudar</button>
+                </form>
+            </div>
+        </div>
+        <div class="progress" role="progressbar" aria-label="Avance del completado" aria-valuenow="{{ tarea_erp.porcentaje }}" aria-valuemin="0" aria-valuemax="100">
+            <div class="progress-bar {% if tarea_erp.estado == 'terminada' %}bg-success{% else %}bg-warning text-dark{% endif %}{% if tarea_erp.activa %} progress-bar-striped progress-bar-animated{% endif %}" id="tarea-barra" style="width: {{ tarea_erp.porcentaje|unlocalize }}%">{{ tarea_erp.porcentaje }}%</div>
+        </div>
+        <div class="small mt-2" id="tarea-contadores">
+            <strong>{{ tarea_erp.procesadas }}</strong> de {{ tarea_erp.total }} hojas ·
+            {{ tarea_erp.completadas }} completadas · {{ tarea_erp.sin_cambios }} sin cambios · {{ tarea_erp.salteadas }} salteadas · {{ tarea_erp.con_error }} con error
+        </div>
+        <div class="small mt-1 {% if tarea_erp.estado == 'cortada' %}text-danger{% else %}text-secondary{% endif %}" id="tarea-mensaje">{{ tarea_erp.mensaje }}{% if tarea_erp.huerfana %} El proceso se interrumpió (reinicio del servidor): reanudalo para continuar.{% endif %}</div>
+    </div>
+</section>
+{% elif pendientes_erp %}
 <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 d-print-none" id="completar-erp">
     <div>
         <strong>{{ pendientes_erp }} hoja{{ pendientes_erp|pluralize }} con datos incompletos</strong>
         (sucursal, depósito o nota de venta). Se completan desde el ERP; no se pisa nada que ya esté cargado.
-        <span class="small d-block text-secondary">Se revisan hasta {{ lote_completar_erp }} hojas por vez: si quedan, volvé a presionar el botón.</span>
+        <span class="small d-block text-secondary">Se procesan en segundo plano, una hoja por vez: no entorpece la operación y podés cerrar esta pantalla.</span>
     </div>
     <form method="post" action="{% url 'panel-control-torre-completar-erp' %}" class="m-0">
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ request.get_full_path }}">
-        <button class="btn btn-warning" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Completar datos del ERP</button>
+        <button class="btn btn-warning" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Completar datos del ERP en segundo plano</button>
     </form>
 </div>
+{% endif %}
 {% endif %}
 
 {# KPIs #}
@@ -246,7 +278,7 @@
     </div>
     {% if puede_completar_erp and pendientes_erp %}
     <div class="card-footer bg-white small text-secondary d-print-none">
-        Las filas «Sin dato» se completan con el botón <a href="#completar-erp">Completar datos del ERP</a> (arriba).
+        Las filas «Sin dato» se completan con el botón «Completar datos del ERP en segundo plano» (arriba).
     </div>
     {% endif %}
 </section>
@@ -286,4 +318,44 @@
     </div>
 </section>
 {% endwith %}
+{% endblock %}
+
+{% block extra_scripts %}
+{% if puede_completar_erp and tarea_erp and tarea_erp.activa %}
+<script>
+(function () {
+    var panel = document.getElementById("tarea-erp");
+    if (!panel) { return; }
+    var url = panel.dataset.estadoUrl;
+    function mostrar(id, visible) { var el = document.getElementById(id); if (el) { el.classList.toggle("d-none", !visible); } }
+    function actualizar(d) {
+        if (!d.existe) { return; }
+        var barra = document.getElementById("tarea-barra");
+        barra.style.width = d.porcentaje + "%";
+        barra.textContent = d.porcentaje + "%";
+        barra.classList.toggle("progress-bar-striped", d.activa);
+        barra.classList.toggle("progress-bar-animated", d.activa);
+        document.getElementById("tarea-estado").textContent = d.estado_display;
+        document.getElementById("tarea-contadores").textContent = d.procesadas + " de " + d.total + " hojas · " + d.completadas + " completadas · " +
+            d.sin_cambios + " sin cambios · " + d.salteadas + " salteadas · " + d.con_error + " con error";
+        document.getElementById("tarea-mensaje").textContent = d.mensaje + (d.huerfana ? " El proceso se interrumpió (reinicio del servidor): reanudalo para continuar." : "");
+        mostrar("tarea-cancelar", d.puede_cancelar);
+        mostrar("tarea-reanudar", d.puede_reanudar);
+    }
+    var timer = setInterval(function () {
+        fetch(url, {credentials: "same-origin", headers: {"Accept": "application/json"}})
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) {
+                if (!d) { return; }
+                actualizar(d);
+                if (!d.activa) {  // termino, se corto o se cancelo: se recarga una vez para recalcular el aviso y los datos
+                    clearInterval(timer);
+                    setTimeout(function () { window.location.reload(); }, 2500);
+                }
+            })
+            .catch(function () { /* sin red: se reintenta en la proxima vuelta */ });
+    }, 3000);
+})();
+</script>
+{% endif %}
 {% endblock %}

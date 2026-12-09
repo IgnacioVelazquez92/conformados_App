@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .models import Empresa, Remito
 from .services.authz import (
@@ -41,8 +42,18 @@ from .services.control_conformados import (
     revertir_recepcion_fisica,
     sucursales_de_empresa,
 )
-from .services.completar_erp import completar_empresa, hojas_a_completar
+from .services.completar_erp import hojas_a_completar
 from .services.control_export import XLSX_CONTENT_TYPE, exportar_remitos_excel
+from .services.tarea_completar_erp import (
+    SinPendientesError,
+    TareaActivaError,
+    cancelar_tarea,
+    estado_tarea,
+    iniciar_tarea,
+    reanudar_tarea,
+    tarea_activa,
+    ultima_tarea,
+)
 from .services.import_erp import ErpImportError
 from .services.recepcion_erp import recibir_remito_desde_erp
 from .services.torre_control import calcular_torre, filtros_torre_desde_querydict, remitos_torre
@@ -51,7 +62,6 @@ from .views import OID_PATTERN, _check_rate_limit, _empresas_context, _extract_r
 logger = logging.getLogger(__name__)
 
 PAGE_SIZE = 25
-LOTE_COMPLETAR_ERP = 40  # hojas por click: evita pasar el timeout del servidor web
 
 
 def _empresa_activa_o_none(request: HttpRequest) -> Empresa | None:
@@ -192,62 +202,102 @@ def control_torre(request: HttpRequest) -> HttpResponse:
         "querystring": urlencode(params),
         "hoy": hoy,
         "puede_completar_erp": can_completar_datos_erp(request.user),
-        "lote_completar_erp": LOTE_COMPLETAR_ERP,
     }
     if context["puede_completar_erp"]:
         context["pendientes_erp"] = hojas_a_completar(empresa).count()
+        tarea = tarea_activa(empresa)
+        if tarea is None:
+            ultima = ultima_tarea(empresa)
+            # Una tarea cortada (ERP caido) sigue visible para reanudarla; una terminada o cancelada, unos minutos como resultado.
+            reciente = timezone.now() - timedelta(minutes=5)
+            visible = ultima is not None and (
+                ultima.estado == "cortada" or (ultima.terminada_at is not None and ultima.terminada_at >= reciente)
+            )
+            tarea = ultima if visible else None
+        context["tarea_erp"] = estado_tarea(tarea) if tarea else None
     return render(request, "tracking/control_torre.html", context)
+
+
+def _empresa_y_permiso_completar(request: HttpRequest):
+    """(empresa, redireccion): valida permiso y empresa activa para las acciones de completar datos del ERP."""
+    if not can_completar_datos_erp(request.user):
+        messages.error(request, "No tenes permisos para completar datos desde el ERP.")
+        return None, redirect("panel-home")
+    empresa = _empresa_activa_o_none(request)
+    if not empresa:
+        messages.error(request, "No hay empresa activa. Seleccioná una empresa desde el menú.")
+        return None, redirect("panel-home")
+    return empresa, None
 
 
 @login_required
 @require_POST
 def control_torre_completar_erp(request: HttpRequest) -> HttpResponse:
-    """Completa sucursal, deposito y nota de venta vacios desde el ERP, por lotes (se vuelve a presionar hasta terminar)."""
+    """Inicia en segundo plano el completado de sucursal, deposito y nota de venta desde el ERP (una hoja por vez)."""
     destino = _destino_seguro(request, reverse("panel-control-torre"))
+    empresa, redireccion = _empresa_y_permiso_completar(request)
+    if redireccion:
+        return redireccion
+    try:
+        tarea = iniciar_tarea(empresa, request.user)
+    except SinPendientesError:
+        messages.info(request, "No hay hojas con datos incompletos para completar.")
+    except TareaActivaError:
+        messages.info(request, "Ya hay un completado en curso para esta empresa.")
+    else:
+        messages.success(request, f"Completado iniciado en segundo plano para {tarea.total_inicial} hojas. Podés seguir trabajando; el avance se ve en esta pantalla.")
+    return redirect(destino)
+
+
+@login_required
+@require_POST
+def control_torre_completar_erp_cancelar(request: HttpRequest) -> HttpResponse:
+    """Cancela el completado en curso; lo ya completado queda guardado."""
+    destino = _destino_seguro(request, reverse("panel-control-torre"))
+    empresa, redireccion = _empresa_y_permiso_completar(request)
+    if redireccion:
+        return redireccion
+    tarea = tarea_activa(empresa)
+    if tarea and cancelar_tarea(tarea):
+        messages.info(request, "Completado cancelado. Lo ya completado quedó guardado.")
+    else:
+        messages.info(request, "No hay un completado en curso.")
+    return redirect(destino)
+
+
+@login_required
+@require_POST
+def control_torre_completar_erp_reanudar(request: HttpRequest) -> HttpResponse:
+    """Reanuda una tarea cortada (ERP caido) o huerfana (reinicio del servidor) desde donde quedo."""
+    destino = _destino_seguro(request, reverse("panel-control-torre"))
+    empresa, redireccion = _empresa_y_permiso_completar(request)
+    if redireccion:
+        return redireccion
+    tarea = tarea_activa(empresa) or ultima_tarea(empresa)
+    try:
+        reanudada = bool(tarea) and reanudar_tarea(tarea)
+    except TareaActivaError:
+        reanudada = False
+    if reanudada:
+        messages.success(request, "Completado reanudado en segundo plano.")
+    else:
+        messages.info(request, "No hay un completado para reanudar.")
+    return redirect(destino)
+
+
+@login_required
+@require_GET
+def control_torre_completar_erp_estado(request: HttpRequest) -> JsonResponse:
+    """Progreso del completado de la empresa activa (lo consulta la Torre cada pocos segundos)."""
     if not can_completar_datos_erp(request.user):
-        messages.error(request, "No tenes permisos para completar datos desde el ERP.")
-        return redirect("panel-home")
+        return JsonResponse({"detail": "Sin permisos."}, status=403)
     empresa = _empresa_activa_o_none(request)
     if not empresa:
-        messages.error(request, "No hay empresa activa. Seleccioná una empresa desde el menú.")
-        return redirect("panel-home")
-
-    clave = f"completar_erp_cursor_{empresa.pk}"
-    cursor = int(request.session.get(clave, 0) or 0)
-    try:
-        resultado = completar_empresa(empresa, limit=LOTE_COMPLETAR_ERP, pausa=0.05, desde_pk=cursor)
-    except ErpImportError as exc:
-        messages.error(request, f"No se pudo consultar el ERP: {exc}")
-        return redirect(destino)
-    except Exception:  # el ERP o su configuracion nunca deben terminar en un 500
-        logger.exception("Error completando datos desde el ERP (empresa=%s)", empresa.slug)
-        messages.error(request, "Ocurrió un error inesperado al consultar el ERP. Reintentá en unos minutos.")
-        return redirect(destino)
-
-    if resultado.cortado:
-        messages.error(request, f"El ERP no está disponible o falta su configuración: {resultado.cortado}. Lo ya procesado quedó guardado.")
-        if resultado.ultimo_pk:
-            request.session[clave] = max(cursor, resultado.ultimo_pk - 1)
-        return redirect(destino)
-
-    faltan = hojas_a_completar(empresa, desde_pk=resultado.ultimo_pk).count() if resultado.ultimo_pk else 0
-    if faltan:
-        request.session[clave] = resultado.ultimo_pk
-    else:
-        request.session.pop(clave, None)
-    omitidas = len(resultado.no_encontradas) + len(resultado.saltadas_formato)
-    messages.success(
-        request,
-        f"Se revisaron {resultado.procesadas} hojas: {resultado.actualizadas} completadas, {resultado.sin_cambios} sin cambios"
-        f", {omitidas} salteadas, {len(resultado.errores)} con error.",
-    )
-    if resultado.errores:
-        messages.warning(request, "Con error: " + "; ".join(resultado.errores[:3]) + ("…" if len(resultado.errores) > 3 else ""))
-    if faltan:
-        messages.info(request, f"Faltan revisar {faltan} hojas: volvé a presionar «Completar datos del ERP».")
-    else:
-        messages.info(request, "Recorrido terminado. Las hojas que sigan sin dato no lo tienen cargado en el ERP.")
-    return redirect(destino)
+        return JsonResponse({"existe": False})
+    tarea = tarea_activa(empresa) or ultima_tarea(empresa)
+    datos = estado_tarea(tarea)
+    datos["pendientes"] = hojas_a_completar(empresa).count()
+    return JsonResponse(datos)
 
 
 @login_required
