@@ -26,20 +26,19 @@ class AppRepository(val context: Context, val identity: IdentityStore, val dao: 
     private val syncLock = Mutex()
     val gson = Gson()
 
-    suspend fun connect(server: String): List<EmpresaDto> = withContext(Dispatchers.IO) {
+    suspend fun connect(server: String) = withContext(Dispatchers.IO) {
         val normalized = IdentityStore.normalizeServer(server)
-        val companies = factory.register(normalized).empresas().results
+        factory.register(normalized)
         identity.server = normalized
-        companies
     }
 
     suspend fun resolver(codigo: String, hoja: Boolean, hojaOid: String? = null): Any = withContext(Dispatchers.IO) {
         val api = factory.create(identity.server)
-        val request = ResolverRequest(identity.empresa, codigo, hojaOid)
+        val request = ResolverRequest(codigo, hojaOid)
         if (hoja) api.hoja(request) else api.resolver(request)
     }
 
-    suspend fun prepareImage(uri: Uri, enhance: Boolean = false): File = ImageProcessor(context).prepare(uri, enhance)
+    suspend fun prepareImage(uri: Uri): File = ImageProcessor(context).prepare(uri)
 
     suspend fun enqueue(remito: RemitoDto, file: File?, comentario: String, duplicate: Boolean, motivo: String = ""): String = withContext(Dispatchers.IO) {
         val id = UUID.randomUUID().toString()

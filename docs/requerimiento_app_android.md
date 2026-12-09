@@ -71,7 +71,7 @@ Lista ordenada por fecha con remito, cliente y estado: `En cola`, `Enviando`, `P
 
 ### 5.2 Foto tipo escáner
 - **Recomendado: ML Kit Document Scanner** (`GmsDocumentScanner`). Detecta bordes, recorta, corrige perspectiva y aplica filtros. No agrega peso a la app porque lo provee Google Play Services.
-- Respaldo para equipos sin Play Services: camara simple con auto-contraste (`ImageProcessor enhance=true`) y aviso al usuario. Calidad de salida: lado largo 2800px, JPEG 90, tope 8 MB.
+- No hay camara simple ni galeria: el escaner es la unica via. Si el equipo no lo soporta (sin Play Services) se muestra un aviso claro y no se carga el conformado. Calidad de salida: lado largo 2800px, JPEG 90, tope 8 MB.
 - Salida JPEG. Objetivo: lado largo 1600 a 2000 px, calidad 80, menos de 1 MB. Límite del servidor: 8 MB (imagen) y 15 MB (PDF).
 - Siempre vista previa antes de enviar.
 

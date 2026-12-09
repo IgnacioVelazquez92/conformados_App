@@ -28,31 +28,14 @@ internal fun HomeScreen(state: AppState, envios: List<LocalEnvio>, model: AppVie
     var codigo by rememberSaveable { mutableStateOf("") }
     var hojaCodigo by rememberSaveable { mutableStateOf("") }
     var showHoja by rememberSaveable { mutableStateOf(false) }
-    var companyMenu by remember { mutableStateOf(false) }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(AppSpace.medium), contentPadding = PaddingValues(vertical = AppSpace.medium)) {
         item {
-            Text(stringResource(R.string.home_title), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(AppSpace.tiny))
-            Text(stringResource(R.string.home_help), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        item {
-            Box {
-                FilledTonalButton(onClick = { companyMenu = true }, enabled = state.empresas.isNotEmpty() && !state.busy,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = AppSpace.touch)) {
-                    Icon(Icons.Default.AccountBox, contentDescription = null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(AppSpace.small))
-                    Text(state.empresas.firstOrNull { it.slug == state.empresa }?.name ?: state.empresa.ifEmpty { stringResource(R.string.no_company) }, Modifier.weight(1f))
-                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpace.medium)) {
+                LogoMark(56.dp)
+                Column {
+                    Text(stringResource(R.string.home_title), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.home_help), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                DropdownMenu(expanded = companyMenu, onDismissRequest = { companyMenu = false }) {
-                    state.empresas.forEach { empresa -> DropdownMenuItem(text = { Text(empresa.name) }, onClick = { model.empresa(empresa.slug); companyMenu = false }) }
-                }
-            }
-        }
-        if (state.empresas.isEmpty()) item {
-            Text(stringResource(R.string.company_offline))
-            OutlinedButton(onClick = { model.connect(state.server) }, enabled = !state.busy) {
-                Icon(Icons.Default.Refresh, contentDescription = null, Modifier.size(18.dp)); Spacer(Modifier.width(AppSpace.small)); Text(stringResource(R.string.retry))
             }
         }
         item {
@@ -61,7 +44,7 @@ internal fun HomeScreen(state: AppState, envios: List<LocalEnvio>, model: AppVie
                     Text(stringResource(R.string.manual_title), style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(value = codigo, onValueChange = { codigo = it }, label = { Text(stringResource(R.string.remito_number)) }, singleLine = true,
                         supportingText = { Text(stringResource(R.string.remito_example)) }, modifier = Modifier.fillMaxWidth(), enabled = !state.busy)
-                    FilledTonalButton(onClick = { model.resolve(codigo) }, enabled = !state.busy && codigo.isNotBlank() && state.empresa.isNotEmpty(),
+                    FilledTonalButton(onClick = { model.resolve(codigo) }, enabled = !state.busy && codigo.isNotBlank(),
                         modifier = Modifier.heightIn(min = AppSpace.touch)) {
                         Icon(Icons.Default.Search, contentDescription = null, Modifier.size(18.dp)); Spacer(Modifier.width(AppSpace.small)); Text(stringResource(R.string.find_remito))
                     }
@@ -76,7 +59,7 @@ internal fun HomeScreen(state: AppState, envios: List<LocalEnvio>, model: AppVie
                 Text(stringResource(R.string.route_optional))
                 OutlinedTextField(value = hojaCodigo, onValueChange = { hojaCodigo = it }, label = { Text(stringResource(R.string.route_code)) }, modifier = Modifier.fillMaxWidth(), enabled = !state.busy)
                 Row(horizontalArrangement = Arrangement.spacedBy(AppSpace.small)) {
-                    OutlinedButton(onClick = { onScan(true) }, enabled = !state.busy && state.empresa.isNotEmpty(), modifier = Modifier.heightIn(min = AppSpace.touch)) { Text(stringResource(R.string.scan_route)) }
+                    OutlinedButton(onClick = { onScan(true) }, enabled = !state.busy, modifier = Modifier.heightIn(min = AppSpace.touch)) { Text(stringResource(R.string.scan_route)) }
                     TextButton(onClick = { model.resolve(hojaCodigo, hoja = true) }, enabled = !state.busy && hojaCodigo.isNotBlank(), modifier = Modifier.heightIn(min = AppSpace.touch)) { Text(stringResource(R.string.open)) }
                 }
             }

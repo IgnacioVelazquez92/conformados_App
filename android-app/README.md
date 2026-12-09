@@ -22,7 +22,7 @@ Los avisos son locales con vibracion si el usuario lo permite. Con la app cerrad
 - Empresas recordadas, escaneo QR CameraX/ML Kit, linterna y entrada manual.
 - Alternativa por hoja con QR/link, OID o numero ER. Los links se interpretan como datos y nunca se abren; deben corresponder a la empresa elegida.
 - Resolucion/importacion ERP sin marcar recepcion fisica ni reabrir hojas cerradas/anuladas. Usa datos locales cuando ya existen; un desconocido con ERP caido muestra error recuperable.
-- Scanner documental ML Kit, camara simple y galeria de respaldo. Normalizacion EXIF, JPEG lado largo hasta 2000px/calidad 80 y vista previa obligatoria.
+- Scanner documental ML Kit como unica via de captura (sin camara simple ni galeria). Normalizacion EXIF, JPEG lado largo hasta 2800px/calidad 90 y vista previa obligatoria con opcion de volver a escanear.
 - Room + WorkManager: UUID estable por envio, reintento exponencial de errores temporales, errores definitivos visibles, foto conservada hasta confirmacion y borrada del almacenamiento temporal tras exito.
 - No entregado con motivo/comentario, sin cerrar el remito. Mis envios muestra estados de esta instalacion; observados/rechazados permiten nueva captura.
 - Material 3 claro/oscuro, botones tactiles grandes, estados de carga/vacio/error/sin red, entrada manual y Ajustes al denegar camara.
@@ -30,8 +30,8 @@ Los avisos son locales con vibracion si el usuario lo permite. Con la app cerrad
 ## Limites de esta primera version
 
 - Aun hay que desplegar la API y probar con un remito real en un telefono fisico; las pruebas automatizadas no cargan documentos a Railway ni consultan el ERP real.
-- Retiros sin hoja, varias paginas/PDF, captura simple con recorte manual y nombre de quien entrega quedan pendientes. El recorte de perspectiva esta disponible en el scanner documental; la camara simple solo permite repetir o revisar la foto.
-- El lector QR y el scanner documental pueden necesitar descargar componentes de Play Services durante su primer uso. Para equipos sin esos servicios quedan entrada manual y camara/galeria.
+- Retiros sin hoja, varias paginas/PDF, nombre de quien entrega quedan pendientes.
+- El lector QR y el scanner documental pueden necesitar descargar componentes de Play Services durante su primer uso. Para equipos sin esos servicios queda la entrada manual del remito, pero no se puede cargar el conformado.
 - Una evidencia subida queda pendiente de validacion. La app no valida, cierra hojas ni crea remitos manuales.
 - Firma release y applicationId definitivo `com.conformados.app` pendientes antes de distribucion estable. No versionar keystores.
 - El objetivo de menos de 15MB corresponde al release optimizado; no al APK debug de prueba.

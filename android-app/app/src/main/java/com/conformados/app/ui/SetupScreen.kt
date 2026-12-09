@@ -27,11 +27,7 @@ import com.conformados.app.ui.theme.AppSpace
 internal fun SetupScreen(state: AppState, onConnect: (String) -> Unit) {
     var url by rememberSaveable { mutableStateOf(state.server) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = AppSpace.large), verticalArrangement = Arrangement.spacedBy(AppSpace.medium)) {
-        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.size(72.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
-            }
-        }
+        LogoMark(72.dp)
         Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.headlineMedium)
         Text(stringResource(R.string.setup_help), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))) {

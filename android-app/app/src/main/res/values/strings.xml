@@ -7,7 +7,7 @@
     <string name="deliver">Entregar</string>
     <string name="my_submissions">Mis envíos</string>
     <string name="choose_route">Elegí la hoja de ruta</string>
-    <string name="multiple_routes">El remito figura en varias hojas. Confirmá cuál corresponde.</string>
+    <string name="multiple_routes">Encontramos más de una coincidencia. Confirmá cuál corresponde.</string>
     <string name="cancel">Cancelar</string>
     <string name="camera_permission_title">Acceso a la cámara</string>
     <string name="camera_permission_help">Para escanear el QR necesitamos usar la cámara. También podés ingresar el número manualmente.</string>
@@ -20,8 +20,6 @@
     <string name="no_login">Sin usuario ni contraseña. Esta instalación se identifica automáticamente.</string>
     <string name="home_title">Una entrega, una foto.</string>
     <string name="home_help">Escaneá el remito y cargá el conformado. No hace falta abrir la hoja primero.</string>
-    <string name="no_company">No hay empresas disponibles</string>
-    <string name="company_offline">No pudimos cargar las empresas. Reintentá cuando tengas conexión.</string>
     <string name="retry">Reintentar</string>
     <string name="manual_title">¿No podés escanear?</string>
     <string name="remito_number">Número de remito</string>
@@ -36,12 +34,11 @@
     <string name="has_evidence">Ya tiene evidencia cargada</string>
     <string name="no_evidence">Sin evidencia cargada</string>
     <string name="pending_count">Envíos en espera: %1$d</string>
-    <string name="camera_benefit">La cámara se usa solo al escanear o fotografiar. Podés cargar una imagen si no está disponible.</string>
+    <string name="camera_benefit">La cámara se usa solo para leer el QR y escanear el conformado.</string>
     <string name="not_delivered">No se pudo entregar</string>
     <string name="capture_document">Escanear conformado</string>
+    <string name="rescan_document">Volver a escanear</string>
     <string name="scanner_help">Recorta, endereza y mejora el documento automáticamente para que se lea perfecto.</string>
-    <string name="simple_camera">Cámara simple</string>
-    <string name="choose_photo">Elegir foto</string>
     <string name="legibility_warning">Verifique que el conformado se lea correctamente. Si la imagen está borrosa, cortada, ilegible o no corresponde al documento, la evidencia será rechazada.</string>
     <string name="confirm_legibility">Revisé la imagen y confirmo que es legible.</string>
     <string name="duplicate_warning">Este remito ya tiene evidencia. Podés agregar otra si corresponde.</string>

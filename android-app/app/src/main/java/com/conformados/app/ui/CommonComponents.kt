@@ -88,3 +88,9 @@ internal fun StatusChip(text: String, tone: StatusTone, icon: androidx.compose.u
 }
 
 internal enum class StatusTone { SUCCESS, WARNING, ERROR, NEUTRAL }
+
+/** Logo vectorial de Conformados (hoja con tilde); mismo dibujo que el icono de la app. */
+@Composable
+internal fun LogoMark(size: androidx.compose.ui.unit.Dp) {
+    Image(androidx.compose.ui.res.painterResource(R.drawable.ic_logo), contentDescription = stringResource(R.string.app_name), modifier = Modifier.size(size))
+}

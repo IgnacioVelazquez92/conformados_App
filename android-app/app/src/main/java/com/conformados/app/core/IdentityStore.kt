@@ -21,9 +21,6 @@ class IdentityStore(context: Context) {
     var server: String
         get() = prefs.getString("server", "") ?: ""
         set(value) { check(prefs.edit().putString("server", normalizeServer(value)).commit()) }
-    var empresa: String
-        get() = prefs.getString("empresa:$server", "") ?: ""
-        set(value) { prefs.edit().putString("empresa:$server", value).apply() }
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

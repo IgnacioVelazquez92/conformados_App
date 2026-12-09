@@ -24,7 +24,7 @@ import com.conformados.app.feature.*
 import com.conformados.app.ui.theme.AppSpace
 
 @Composable
-internal fun DetailScreen(state: AppState, model: AppViewModel, onDocument: () -> Unit, onSimplePhoto: () -> Unit, onGallery: () -> Unit) {
+internal fun DetailScreen(state: AppState, model: AppViewModel, onDocument: () -> Unit) {
     val remito = state.remito ?: return
     var confirmed by rememberSaveable(remito.id, state.preview) { mutableStateOf(false) }
     var duplicate by rememberSaveable(remito.id) { mutableStateOf(false) }
@@ -64,16 +64,18 @@ internal fun DetailScreen(state: AppState, model: AppViewModel, onDocument: () -
                     }
                 }
             } else {
-                Button(onClick = onDocument, enabled = !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                val rescan = state.preview != null
+                val scanModifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                if (rescan) OutlinedButton(onClick = onDocument, enabled = !state.busy, modifier = scanModifier) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, Modifier.size(22.dp))
+                    Spacer(Modifier.width(AppSpace.small))
+                    Text(stringResource(R.string.rescan_document), style = MaterialTheme.typography.titleMedium)
+                } else Button(onClick = onDocument, enabled = !state.busy, modifier = scanModifier) {
                     Icon(Icons.Default.Create, contentDescription = null, Modifier.size(22.dp))
                     Spacer(Modifier.width(AppSpace.small))
                     Text(stringResource(R.string.capture_document), style = MaterialTheme.typography.titleMedium)
                 }
                 Text(stringResource(R.string.scanner_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(AppSpace.small)) {
-                    OutlinedButton(onClick = onSimplePhoto, enabled = !state.busy, modifier = Modifier.heightIn(min = AppSpace.touch)) { Text(stringResource(R.string.simple_camera)) }
-                    TextButton(onClick = onGallery, enabled = !state.busy, modifier = Modifier.heightIn(min = AppSpace.touch)) { Text(stringResource(R.string.choose_photo)) }
-                }
                 state.preview?.let { path ->
                     PreviewImage(path)
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = StatusWarningContainer())) {

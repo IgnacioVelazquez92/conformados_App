@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Descargar app Android{% endblock %}
 {% block extra_head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
 {% block content %}
@@ -6,7 +7,7 @@
   <div class="col-12 col-md-8 col-lg-6">
     <div class="card shadow-sm mb-3">
       <div class="card-body text-center">
-        <i class="bi bi-phone display-4 text-primary" aria-hidden="true"></i>
+        <img src="{% static 'img/logo-conformados.svg' %}" alt="Conformados" width="96" height="96" class="rounded-4 shadow-sm">
         <h1 class="h3 mt-2">App Android de Conformados</h1>
         {% if release %}
           <p class="text-muted mb-3">Versión {{ release.version }} · {{ release.tamano|filesizeformat }}</p>

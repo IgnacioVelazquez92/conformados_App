@@ -44,7 +44,6 @@ class RepositoryTest {
         val clientTls = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
         server = MockWebServer().apply { useHttps(serverTls.sslSocketFactory(), false); start() }
         identity.server = server.url("/").toString()
-        identity.empresa = "pharma"
         db = Room.inMemoryDatabaseBuilder(context, EnvioDatabase::class.java).build()
         val client = OkHttpClient.Builder().sslSocketFactory(clientTls.sslSocketFactory(), clientTls.trustManager).build()
         repository = AppRepository(context, identity, db.envios(), ApiFactory(identity, client))
@@ -131,10 +130,11 @@ class RepositoryTest {
         }
     }
 
-    @Test fun qrRouteMustMatchSelectedCompanyAndIsNeverOpened() {
+    @Test fun qrRouteAcceptsAnyCompanyChannelAndIsNeverOpened() {
         val uid = "66d4ff99-0081-4d15-b04d-37b51c26dbae"
-        assertEquals(uid, normalizeCode("https://ejemplo.com/conformados/pharma-logistica/$uid/", true, "pharma"))
-        assertThrows(AppFailure::class.java) { normalizeCode("https://ejemplo.com/conformados/otra-logistica/$uid/", true, "pharma") }
-        assertThrows(AppFailure::class.java) { normalizeCode("https://ejemplo.com/conformados/pharma-logistica/$uid/", false, "pharma") }
+        assertEquals(uid, normalizeCode("https://ejemplo.com/conformados/pharma-logistica/$uid/", true))
+        assertEquals(uid, normalizeCode("https://ejemplo.com/conformados/otra-cliente/$uid/", true))
+        assertThrows(AppFailure::class.java) { normalizeCode("https://ejemplo.com/conformados/otra/$uid/", true) }
+        assertThrows(AppFailure::class.java) { normalizeCode("https://ejemplo.com/conformados/pharma-logistica/$uid/", false) }
     }
 }
