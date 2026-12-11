@@ -14,23 +14,62 @@
 
     <div class="p-4">
         <div class="row g-3">
-            <div class="col-12 col-lg-4">
-                <div class="card h-100 border-0 bg-light">
+            <div class="col-12 col-lg-4 d-grid gap-3 align-content-start">
+                <div class="card border-0 bg-light">
                     <div class="card-body">
-                        <h2 class="h6 card-title mb-3">Resumen</h2>
+                        <h2 class="h6 card-title mb-3">Remito</h2>
                         <dl class="row small mb-0">
-                            <dt class="col-5">Hoja</dt>
-                            <dd class="col-7">{{ remito.hoja_ruta.nro_entrega }}</dd>
-                            <dt class="col-5">Fecha remito</dt>
-                            <dd class="col-7">{{ remito.fecha|date:"d/m/Y"|default:"-" }}</dd>
-                            <dt class="col-5">Fecha conformado</dt>
-                            <dd class="col-7">{{ fecha_ultima_evidencia|date:"d/m/Y H:i"|default:"Sin conformado" }}</dd>
-                            <dt class="col-5">Estado remito</dt>
-                            <dd class="col-7">{{ remito.get_estado_display }}</dd>
-                            <dt class="col-5">Evidencias</dt>
-                            <dd class="col-7">{{ total_evidencias }}</dd>
-                            <dt class="col-5">Intentos</dt>
-                            <dd class="col-7">{{ total_intentos }}</dd>
+                            <dt class="col-5">Numero</dt><dd class="col-7">{{ remito.numero }}</dd>
+                            <dt class="col-5">Nota de venta</dt><dd class="col-7">{{ remito.nota_venta|default:"-" }}</dd>
+                            <dt class="col-5">Cliente</dt><dd class="col-7">{{ remito.cliente }}</dd>
+                            <dt class="col-5">Subcliente</dt><dd class="col-7">{{ remito.subcliente|default:"-" }}</dd>
+                            <dt class="col-5">Direccion</dt><dd class="col-7">{{ remito.direccion }}</dd>
+                            <dt class="col-5">Observacion</dt><dd class="col-7">{{ remito.observacion|default:"-" }}</dd>
+                            <dt class="col-5">Fecha remito</dt><dd class="col-7">{{ remito.fecha|date:"d/m/Y"|default:"-" }}</dd>
+                            <dt class="col-5">Estado remito</dt><dd class="col-7">{{ remito.get_estado_display }}</dd>
+                            <dt class="col-5">UID (ERP)</dt><dd class="col-7 text-break">{{ remito.remito_uid }}</dd>
+                            <dt class="col-5">Evidencias</dt><dd class="col-7">{{ total_evidencias }}</dd>
+                            <dt class="col-5">Intentos</dt><dd class="col-7">{{ total_intentos }}</dd>
+                            <dt class="col-5">Fecha conformado</dt><dd class="col-7">{{ fecha_ultima_evidencia|date:"d/m/Y H:i"|default:"Sin conformado" }}</dd>
+                        </dl>
+                    </div>
+                </div>
+                <div class="card border-0 bg-light">
+                    <div class="card-body">
+                        <h2 class="h6 card-title mb-3">Salida fisica y entrega</h2>
+                        <dl class="row small mb-0">
+                            <dt class="col-5">Salida</dt>
+                            <dd class="col-7">{% if remito.recepcion_fisica_at %}<span class="badge text-bg-success">Salio</span> {{ remito.recepcion_fisica_at|date:"d/m/Y H:i" }}{% else %}<span class="badge text-bg-secondary">Sin salida</span>{% endif %}</dd>
+                            <dt class="col-5">Marcada por</dt><dd class="col-7">{{ remito.recepcion_fisica_por.username|default:"-" }}</dd>
+                            <dt class="col-5">Observacion</dt><dd class="col-7">{{ remito.recepcion_fisica_obs|default:"-" }}</dd>
+                            <dt class="col-5">Fecha posible de entrega</dt><dd class="col-7">{{ remito.fecha_posible_entrega|date:"d/m/Y"|default:"-" }}</dd>
+                        </dl>
+                        {% if puede_editar_fecha %}
+                        <form method="post" action="{% url 'panel-control-fecha-entrega' remito.id %}" class="d-flex gap-2 mt-3">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ next_url }}">
+                            <input type="date" name="fecha_posible_entrega" class="form-control form-control-sm" value="{{ remito.fecha_posible_entrega|date:'Y-m-d' }}" required aria-label="Fecha posible de entrega">
+                            <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Guardar fecha</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="card border-0 bg-light">
+                    <div class="card-body">
+                        <h2 class="h6 card-title mb-3">Hoja de ruta</h2>
+                        <dl class="row small mb-0">
+                            <dt class="col-5">Nro. entrega</dt><dd class="col-7">{{ hoja.nro_entrega }}</dd>
+                            <dt class="col-5">Fecha</dt><dd class="col-7">{{ hoja.fecha|date:"d/m/Y" }}</dd>
+                            <dt class="col-5">Estado hoja</dt><dd class="col-7">{{ hoja.get_estado_display }}</dd>
+                            <dt class="col-5">Empresa</dt><dd class="col-7">{{ hoja.empresa.name }}</dd>
+                            <dt class="col-5">Tipo transporte</dt>
+                            <dd class="col-7">{% if transporte.categoria == "terceros" %}<span class="badge text-bg-warning">Tercero</span>{% elif transporte.categoria == "propio" %}<span class="badge text-bg-primary">Propio</span>{% endif %} {{ hoja.transporte_tipo|default:"-" }}</dd>
+                            <dt class="col-5">Transporte</dt><dd class="col-7">{{ hoja.transporte|default:"-" }}</dd>
+                            <dt class="col-5">Flete</dt><dd class="col-7">{{ hoja.flete|default:"-" }}</dd>
+                            <dt class="col-5">Chofer</dt><dd class="col-7">{{ hoja.chofer|default:"-" }}</dd>
+                            <dt class="col-5">Acompañante</dt><dd class="col-7">{{ hoja.acompanante|default:"-" }}</dd>
+                            <dt class="col-5">Sucursal</dt><dd class="col-7">{{ hoja.sucursal|default:"-" }}</dd>
+                            <dt class="col-5">Deposito</dt><dd class="col-7">{{ hoja.deposito|default:"-" }}</dd>
                         </dl>
                     </div>
                 </div>

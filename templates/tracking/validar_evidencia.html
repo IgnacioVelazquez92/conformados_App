@@ -61,10 +61,11 @@
 
                 <form method="post" class="row g-3">
                     {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ volver_url }}">
                     <div class="col-12">{{ form.as_p }}</div>
                     <div class="col-12 form-actions">
                         <button class="btn btn-dark" type="submit">Guardar validación</button>
-                        <a class="btn btn-outline-secondary" href="/panel/evidencias/">Volver</a>
+                        <a class="btn btn-outline-secondary" href="{{ volver_url }}">Volver</a>
                     </div>
                 </form>
             </div>

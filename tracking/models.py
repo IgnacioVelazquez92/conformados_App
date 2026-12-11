@@ -179,6 +179,9 @@ class Remito(models.Model):
         User, on_delete=models.SET_NULL, null=True, blank=True, related_name="remitos_recibidos"
     )
     recepcion_fisica_obs = models.TextField(blank=True)
+    # Fecha que el operador estima/informa para la entrega al cliente; obligatoria al marcar la salida por escaneo.
+    # Cada alta o cambio queda en EventoTrazabilidad (tipo FECHA_ENTREGA).
+    fecha_posible_entrega = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -270,8 +273,9 @@ class EventoTrazabilidad(models.Model):
         RECHAZO = "rechazo", "Rechazo"
         CIERRE = "cierre", "Cierre"
         ANULACION = "anulacion", "Anulacion"
-        RECEPCION_FISICA = "recepcion_fisica", "Recepcion fisica"
-        REVERSION_RECEPCION = "reversion_recepcion", "Reversion de recepcion fisica"
+        RECEPCION_FISICA = "recepcion_fisica", "Salida fisica"
+        REVERSION_RECEPCION = "reversion_recepcion", "Reversion de salida fisica"
+        FECHA_ENTREGA = "fecha_entrega", "Fecha posible de entrega"
 
     hoja_ruta = models.ForeignKey(HojaRuta, on_delete=models.CASCADE, related_name="eventos")
     empresa = models.ForeignKey(Empresa, on_delete=models.PROTECT, related_name="eventos")

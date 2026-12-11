@@ -266,11 +266,13 @@ class PermisosVistasTests(TestCase):
         self.assertFalse(RoleDefinition.permission_map("ventas")["can_recepcion_fisica"])
         self.assertFalse(RoleDefinition.permission_map("otro")["can_recepcion_fisica"])
 
-    def test_acceso_a_bandeja_y_pantalla_de_recepcion(self):
+    def test_acceso_a_bandeja_y_ruta_retirada_de_recepcion(self):
         for rol, ok in (("deposito", True), ("jefe", True), ("ventas", False), ("otro", False)):
             self.login(rol)
             self.assertEqual(self.client.get("/panel/control/").status_code, 200 if ok else 302, rol)
-            self.assertEqual(self.client.get("/panel/control/recepcion/").status_code, 200 if ok else 302, rol)
+            # La pantalla de recepcion se eliminó: queda un redirect a la bandeja para no romper links.
+            resp = self.client.get("/panel/control/recepcion/")
+            self.assertEqual((resp.status_code, resp["Location"]), (302, "/panel/control/"), rol)
 
     def test_anonimo_redirige_a_login(self):
         self.assertEqual(self.client.get("/panel/control/").status_code, 302)
@@ -279,44 +281,67 @@ class PermisosVistasTests(TestCase):
         RoleDefinition.objects.create(code="auditor", label="Auditor", can_audit_remitos=True)
         self.users["auditor"] = crear_usuario("auditor", "auditor", self.empresa)
         self.login("auditor")
-        self.assertEqual(self.client.get("/panel/control/").status_code, 200)
-        self.assertEqual(self.client.get("/panel/control/recepcion/").status_code, 302)
-        self.client.post(f"/panel/control/remitos/{self.remito.id}/recibir/")
+        resp = self.client.get("/panel/control/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["total"], 1)  # los auditores sin escaneo ven todo
+        self.assertFalse(resp.context["puede_marcar"])
+        self.assertEqual(self.client.post("/panel/control/escanear/", {"codigo": "00009-00022221"}).status_code, 302)
+        self.client.post(f"/panel/control/remitos/{self.remito.id}/recibir/", {"fecha_posible_entrega": "2026-12-20"})
         self.remito.refresh_from_db()
         self.assertIsNone(self.remito.recepcion_fisica_at)
 
-    def test_recepcion_por_numero_idempotente_y_evento_unico(self):
+    def escanear_y_confirmar(self, codigo="0000900022221", fecha="2026-12-20"):
+        resp = self.client.post("/panel/control/escanear/", {"codigo": codigo}, follow=True)
+        marcar = self.client.post(f"/panel/control/remitos/{self.remito.id}/recibir/", {"fecha_posible_entrega": fecha}, follow=True)
+        return resp, marcar
+
+    def test_escaneo_por_numero_marca_una_sola_vez_y_avisa_si_ya_estaba(self):
         self.login("deposito")
-        for _ in range(2):
-            resp = self.client.post("/panel/control/recepcion/", {"codigo": "0000900022221"})
-            self.assertEqual(resp.status_code, 200)
+        resp, marcar = self.escanear_y_confirmar()
+        self.assertEqual(resp.context["escaneo"]["remito"].pk, self.remito.pk)
         self.remito.refresh_from_db()
         self.assertIsNotNone(self.remito.recepcion_fisica_at)
         self.assertEqual(self.remito.recepcion_fisica_por, self.users["deposito"])
-        self.assertEqual(resp.context["resultado"]["tipo"], "ya_recibido")
+        self.assertEqual(str(self.remito.fecha_posible_entrega), "2026-12-20")
+        primera = self.remito.recepcion_fisica_at
+        # Segundo escaneo: NO re-marca, avisa con fecha y usuario.
+        resp2, marcar2 = self.escanear_y_confirmar(fecha="2026-12-25")
+        self.assertContains(marcar2, "ya fue marcado")
+        self.assertContains(resp2, "Ya fue marcado")
+        self.remito.refresh_from_db()
+        self.assertEqual(self.remito.recepcion_fisica_at, primera)
+        self.assertEqual(str(self.remito.fecha_posible_entrega), "2026-12-20")
         self.assertEqual(EventoTrazabilidad.objects.filter(remito=self.remito, tipo="recepcion_fisica").count(), 1)
 
-    def test_recepcion_por_qr_con_oid(self):
+    def test_confirmar_sin_fecha_no_marca(self):
+        self.login("deposito")
+        self.client.post("/panel/control/escanear/", {"codigo": "00009-00022221"})
+        self.client.post(f"/panel/control/remitos/{self.remito.id}/recibir/", {"fecha_posible_entrega": ""})
+        self.remito.refresh_from_db()
+        self.assertIsNone(self.remito.recepcion_fisica_at)
+
+    def test_escaneo_por_qr_con_oid(self):
         self.login("jefe")
-        resp = self.client.post("/panel/control/recepcion/", {"codigo": f"https://x/{self.remito.remito_uid}"})
-        self.assertEqual(resp.context["resultado"]["tipo"], "recibido")
+        resp = self.client.post("/panel/control/escanear/", {"codigo": f"https://x/{self.remito.remito_uid}"}, follow=True)
+        self.assertEqual(resp.context["escaneo"]["remito"].pk, self.remito.pk)
+        self.remito.refresh_from_db()
+        self.assertIsNone(self.remito.recepcion_fisica_at)  # escanear solo filtra; marcar requiere confirmar
 
     def test_no_encontrado_y_formato_invalido_no_dan_500(self):
         self.login("deposito")
-        resp = self.client.post("/panel/control/recepcion/", {"codigo": "00009-99999999"})
-        self.assertEqual(resp.context["resultado"]["tipo"], "no_encontrado")
-        self.assertIn("Importá primero", resp.context["resultado"]["mensaje"])
-        resp = self.client.post("/panel/control/recepcion/", {"codigo": "123"})
-        self.assertEqual(resp.context["resultado"]["tipo"], "error")
-        resp = self.client.post("/panel/control/recepcion/", {"codigo": ""})
-        self.assertEqual(resp.context["resultado"]["tipo"], "error")
+        resp = self.client.post("/panel/control/escanear/", {"codigo": "00009-99999999"}, follow=True)
+        self.assertContains(resp, "Importá primero")
+        for codigo in ("123", ""):
+            resp = self.client.post("/panel/control/escanear/", {"codigo": codigo}, follow=True)
+            self.assertEqual(resp.status_code, 200)
+            self.assertIsNone(resp.context["escaneo"])
 
-    def test_recepcion_no_encuentra_remito_de_otra_empresa(self):
+    def test_escaneo_no_encuentra_remito_de_otra_empresa(self):
         ajeno = crear_remito(crear_hoja(self.otra, "ER900"), "00009-00077777")
         self.login("deposito")
-        resp = self.client.post("/panel/control/recepcion/", {"codigo": "00009-00077777"})
-        self.assertEqual(resp.context["resultado"]["tipo"], "no_encontrado")
-        self.client.post(f"/panel/control/remitos/{ajeno.id}/recibir/")
+        resp = self.client.post("/panel/control/escanear/", {"codigo": "00009-00077777"}, follow=True)
+        self.assertContains(resp, "Importá primero")
+        self.client.post(f"/panel/control/remitos/{ajeno.id}/recibir/", {"fecha_posible_entrega": "2026-12-20"})
         ajeno.refresh_from_db()
         self.assertIsNone(ajeno.recepcion_fisica_at)
 
@@ -331,11 +356,14 @@ class PermisosVistasTests(TestCase):
         self.remito.refresh_from_db()
         self.assertIsNone(self.remito.recepcion_fisica_at)
 
-    def test_marcar_desde_bandeja_y_next_seguro(self):
+    def test_marcar_solo_remitos_visibles_para_usuario_comun(self):
+        # Sin haberlo escaneado, el deposito no puede operar un remito ajeno; el jefe si.
         self.login("deposito")
-        resp = self.client.post(f"/panel/control/remitos/{self.remito.id}/recibir/", {"next": "https://evil.example/"})
-        self.assertEqual(resp.status_code, 302)
-        self.assertEqual(resp["Location"], "/panel/control/")
+        self.client.post(f"/panel/control/remitos/{self.remito.id}/recibir/", {"fecha_posible_entrega": "2026-12-20"})
+        self.remito.refresh_from_db()
+        self.assertIsNone(self.remito.recepcion_fisica_at)
+        self.login("jefe")
+        self.client.post(f"/panel/control/remitos/{self.remito.id}/recibir/", {"fecha_posible_entrega": "2026-12-20"})
         self.remito.refresh_from_db()
         self.assertIsNotNone(self.remito.recepcion_fisica_at)
 
@@ -353,7 +381,7 @@ class PermisosVistasTests(TestCase):
 
     def test_panel_home_muestra_accesos_segun_permiso(self):
         self.login("deposito")
-        self.assertContains(self.client.get("/panel/"), "/panel/control/recepcion/")
+        self.assertContains(self.client.get("/panel/"), "Escanear salida")
         self.login("ventas")
         self.assertNotContains(self.client.get("/panel/"), "/panel/control/")
 

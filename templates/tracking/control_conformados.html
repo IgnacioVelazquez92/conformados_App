@@ -10,15 +10,13 @@
         <div>
             <h1 class="h4 mb-1">Control de conformados</h1>
             <p class="text-secondary mb-0">
-                Todos los remitos de {{ empresa.name }}. Fisico = remito original recibido en el deposito; digital = evidencia cargada.
+                {% if ve_todos %}Todos los remitos de {{ empresa.name }}.{% else %}Los remitos de {{ empresa.name }} que escaneaste vos.{% endif %}
+                Salida = el remito original salió del depósito; digital = evidencia cargada.
                 Vencimiento a {{ empresa.dias_vencimiento_conformado }} dia{{ empresa.dias_vencimiento_conformado|pluralize }} del despacho.
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2 align-items-center">
-            {% if puede_marcar %}
-            <a class="btn btn-success" href="{% url 'panel-control-recepcion' %}"><i class="bi bi-upc-scan me-1"></i>Recepcion fisica</a>
-            {% endif %}
-            <a class="btn btn-outline-success" href="{% url 'panel-control-exportar' %}{% if querystring %}?{{ querystring }}{% endif %}"><i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel</a>
+            <a class="btn btn-outline-success" href="{% url 'panel-control-exportar' %}{% if querystring_exportar %}?{{ querystring_exportar }}{% endif %}"><i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel</a>
             {% if puede_ver_torre %}
             <a class="btn btn-outline-primary" href="{% url 'panel-control-torre' %}"><i class="bi bi-speedometer2 me-1"></i>Torre de control</a>
             {% endif %}
@@ -26,13 +24,91 @@
         </div>
     </div>
 
+    {% if puede_marcar %}
+    <div class="p-3 p-lg-4 border-bottom bg-success-subtle" id="barraEscaneo">
+        <form method="post" action="{% url 'panel-control-escanear' %}" novalidate>
+            {% csrf_token %}
+            <label class="form-label fw-semibold mb-1" for="codigo"><i class="bi bi-upc-scan me-1"></i>Escanear remito (salida)</label>
+            <div class="input-group input-group-lg">
+                <input id="codigo" name="codigo" type="text" class="form-control text-center fw-semibold" placeholder="Escaneá con el lector o escribí 00009-00022221" autocomplete="off" autocapitalize="off" inputmode="text" {% if not escaneo %}autofocus{% endif %}>
+                <button class="btn btn-success" type="submit"><i class="bi bi-search me-1"></i>Buscar</button>
+            </div>
+            <div class="form-text">El lector envía el código con Enter. Si el remito no está cargado, se importa su hoja completa desde el ERP (sin marcar ninguna salida) y después confirmás la salida.</div>
+        </form>
+    </div>
+    {% endif %}
+
+    {% if aviso_hoja %}
+    <div class="alert alert-warning rounded-0 border-0 border-bottom mb-0" role="alert">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        Escaneaste <strong>{{ aviso_hoja.escaneados }}</strong> remito{{ aviso_hoja.escaneados|pluralize }} de la hoja <strong>{{ aviso_hoja.hoja.nro_entrega }}</strong>
+        pero hay <strong>{{ aviso_hoja.faltantes|length }}</strong> sin marcar salida:
+        {{ aviso_hoja.faltantes|join:", " }}.
+        <a class="alert-link ms-1" href="?hoja={{ aviso_hoja.hoja.nro_entrega|urlencode }}&fisico=pendientes">Ver los que faltan</a>
+    </div>
+    {% endif %}
+
+    {% if escaneo %}
+    {% with fila=escaneo %}
+    <div class="p-3 p-lg-4 border-bottom {% if fila.recibido %}bg-warning-subtle{% else %}bg-body-tertiary{% endif %}" id="tarjetaEscaneo" aria-live="polite">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+            <div>
+                <div class="text-secondary small">Remito escaneado</div>
+                <div class="h4 mb-0">{{ fila.remito.numero }}</div>
+            </div>
+            <div class="d-flex gap-2 align-items-center">
+                {% if fila.transporte.categoria == "terceros" %}<span class="badge text-bg-warning fs-6">Tercero{% if fila.transporte.empresa %}: {{ fila.transporte.empresa }}{% endif %}</span>
+                {% elif fila.transporte.categoria == "propio" %}<span class="badge text-bg-primary fs-6">Propio</span>{% endif %}
+                <a class="btn btn-sm btn-outline-secondary" href="{% url 'panel-control-conformados' %}">Cerrar</a>
+            </div>
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-12 col-md-6"><strong>Cliente:</strong> {{ fila.remito.cliente }}</div>
+            <div class="col-12 col-md-6"><strong>Dirección:</strong> {{ fila.remito.direccion }}</div>
+            <div class="col-6 col-md-3"><strong>Hoja:</strong> {{ fila.hoja.nro_entrega }}</div>
+            <div class="col-6 col-md-3"><strong>Despacho:</strong> {{ fila.hoja.fecha|date:"d/m/Y" }}</div>
+            <div class="col-12 col-md-6"><strong>Sucursal / depósito:</strong> {{ fila.hoja.sucursal|default:"-" }}{% if fila.hoja.deposito %} / {{ fila.hoja.deposito }}{% endif %}</div>
+        </div>
+        {% if fila.recibido %}
+            <div class="alert alert-warning mb-0">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+                <strong>Ya fue marcado</strong> ({{ fila.remito.recepcion_fisica_at|date:"d/m/Y H:i" }}{% if fila.remito.recepcion_fisica_por %}, {{ fila.remito.recepcion_fisica_por.username }}{% endif %}).
+                No se vuelve a marcar.
+                {% if fila.remito.fecha_posible_entrega %}Fecha posible de entrega: {{ fila.remito.fecha_posible_entrega|date:"d/m/Y" }}.{% endif %}
+            </div>
+        {% elif puede_marcar %}
+            <form method="post" action="{% url 'panel-control-recibir' fila.remito.id %}" class="row g-2 align-items-end">
+                {% csrf_token %}
+                <div class="col-12 col-md-4">
+                    <label class="form-label fw-semibold mb-1" for="fechaPosible">Fecha posible de entrega <span class="text-danger">*</span></label>
+                    <input id="fechaPosible" name="fecha_posible_entrega" type="date" class="form-control form-control-lg" required autofocus>
+                </div>
+                <div class="col-12 col-md-4 d-flex flex-wrap gap-1 align-items-center">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-dias="0">Hoy</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-dias="1">Mañana</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-dias="2">+2 días</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-dias="3">+3 días</button>
+                </div>
+                <div class="col-12 col-md-4 d-grid">
+                    <button class="btn btn-success btn-lg" type="submit"><i class="bi bi-box-arrow-right me-1"></i>Confirmar salida (Enter)</button>
+                </div>
+            </form>
+        {% endif %}
+    </div>
+    {% endwith %}
+    {% endif %}
+
     <form class="row g-2 align-items-end p-3 border-bottom bg-light" method="get" aria-label="Filtros de control de conformados">
-        <div class="col-12 col-lg-2">
+        <div class="col-12 col-lg-3">
             <label class="form-label small text-secondary mb-1" for="f-q">Buscar</label>
             <input id="f-q" name="q" type="search" class="form-control" placeholder="Remito, NV, cliente, hoja o chofer" value="{{ filtros.q }}">
         </div>
+        <div class="col-12 col-lg-3">
+            <label class="form-label small text-secondary mb-1" for="f-cliente">Cliente</label>
+            <input id="f-cliente" name="cliente" type="search" class="form-control" value="{{ filtros.cliente }}">
+        </div>
         <div class="col-6 col-lg-2">
-            <label class="form-label small text-secondary mb-1" for="f-fisico">Fisico</label>
+            <label class="form-label small text-secondary mb-1" for="f-fisico">Salida</label>
             <select id="f-fisico" name="fisico" class="form-select">
                 {% for value, label in fisico_choices %}<option value="{{ value }}" {% if filtros.fisico == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
             </select>
@@ -56,6 +132,37 @@
                 {% for s in sucursales %}<option value="{{ s }}" {% if filtros.sucursal == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
             </select>
         </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="f-transporte">Tipo de transporte</label>
+            <select id="f-transporte" name="transporte" class="form-select">
+                {% for value, label in transporte_choices %}<option value="{{ value }}" {% if filtros.transporte == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="f-transportista">Transporte (terceros)</label>
+            <select id="f-transportista" name="transportista" class="form-select">
+                <option value="">Todos</option>
+                {% for t in transportistas %}<option value="{{ t }}" {% if filtros.transportista == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="f-entrega-desde">Entrega posible desde</label>
+            <input id="f-entrega-desde" name="entrega_desde" type="date" class="form-control" value="{{ filtros.entrega_desde|date:'Y-m-d' }}">
+        </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="f-entrega-hasta">Entrega posible hasta</label>
+            <input id="f-entrega-hasta" name="entrega_hasta" type="date" class="form-control" value="{{ filtros.entrega_hasta|date:'Y-m-d' }}">
+        </div>
+        {% if ve_todos %}
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="f-usuario">Escaneó</label>
+            <select id="f-usuario" name="usuario" class="form-select">
+                <option value="">Todos</option>
+                {% for u in usuarios_escaneo %}<option value="{{ u.pk }}" {% if filtros.usuario == u.pk %}selected{% endif %}>{{ u.username }}</option>{% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        {% if filtros.hoja %}<input type="hidden" name="hoja" value="{{ filtros.hoja }}">{% endif %}
         <div class="col-12 col-lg-2 d-flex gap-2">
             <button class="btn btn-primary flex-fill" type="submit">Filtrar</button>
             <a class="btn btn-outline-secondary flex-fill" href="{% url 'panel-control-conformados' %}">Limpiar</a>
@@ -76,7 +183,8 @@
                     <th style="min-width: 8rem">Chofer / vehiculo</th>
                     <th class="text-nowrap">Despacho<span class="d-none d-lg-inline d-xxl-none"> / limite</span></th>
                     <th class="d-none d-xxl-table-cell">Entrega estimada (limite)</th>
-                    <th class="text-center">Fisico</th>
+                    <th class="text-nowrap">Fecha posible entrega</th>
+                    <th class="text-center">Salida</th>
                     <th class="text-center">Digital</th>
                     <th class="text-center">Alerta</th>
                     <th class="text-end d-none d-xxl-table-cell">Dias</th>
@@ -118,9 +226,23 @@
                         <div class="d-none d-lg-block d-xxl-none text-secondary small">Limite {{ fila.fecha_limite|date:"d/m/Y"|default:"-" }} · {{ fila.dias|default_if_none:"-" }} d</div>
                     </td>
                     <td class="d-none d-xxl-table-cell text-nowrap">{{ fila.fecha_limite|date:"d/m/Y"|default:"-" }}</td>
+                    <td class="text-nowrap">
+                        {{ fila.remito.fecha_posible_entrega|date:"d/m/Y"|default:"-" }}
+                        {% if puede_marcar %}
+                        <details>
+                            <summary class="small text-primary">Editar</summary>
+                            <form method="post" action="{% url 'panel-control-fecha-entrega' fila.remito.id %}" class="mt-1 d-flex gap-1">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ next_url }}">
+                                <input type="date" name="fecha_posible_entrega" class="form-control form-control-sm" value="{{ fila.remito.fecha_posible_entrega|date:'Y-m-d' }}" required>
+                                <button type="submit" class="btn btn-sm btn-outline-primary">Guardar</button>
+                            </form>
+                        </details>
+                        {% endif %}
+                    </td>
                     <td class="text-center">
                         {% if fila.recibido %}
-                            <span class="badge text-bg-success"><i class="bi bi-check-lg"></i> Recibido</span>
+                            <span class="badge text-bg-success"><i class="bi bi-check-lg"></i> Salió</span>
                             <div class="small text-secondary">{{ fila.remito.recepcion_fisica_at|date:"d/m/Y H:i" }}{% if fila.remito.recepcion_fisica_por %} · {{ fila.remito.recepcion_fisica_por.username }}{% endif %}</div>
                         {% else %}
                             <span class="badge text-bg-secondary">Pendiente</span>
@@ -137,7 +259,7 @@
                     <td>{% include "tracking/_control_acciones.html" with acciones_class="d-grid gap-1" %}</td>
                 </tr>
             {% empty %}
-                <tr><td colspan="14" class="text-center text-secondary py-4">No hay remitos para esos filtros.</td></tr>
+                <tr><td colspan="15" class="text-center text-secondary py-4">No hay remitos para esos filtros.</td></tr>
             {% endfor %}
             </tbody>
         </table>
@@ -160,4 +282,40 @@
     </div>
     {% endif %}
 </section>
+
+{% if puede_marcar %}
+<script>
+(function () {
+    const input = document.getElementById("codigo");
+    if (!input) { return; }
+    // Auto-formato del numero manual (00009-00022221); no toca valores de QR (con letras o guiones de OID).
+    input.addEventListener("input", function () {
+        if (/^[\d-]*$/.test(this.value)) {
+            const digits = this.value.replace(/\D/g, "").slice(0, 13);
+            this.value = digits.length > 5 ? digits.slice(0, 5) + "-" + digits.slice(5) : digits;
+        }
+    });
+    const fecha = document.getElementById("fechaPosible");
+    if (fecha) {
+        // Con la tarjeta de confirmacion el foco va a la fecha; los atajos la completan.
+        fecha.focus();
+        document.querySelectorAll("[data-dias]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                const d = new Date();
+                d.setDate(d.getDate() + parseInt(btn.dataset.dias, 10));
+                const pad = function (n) { return String(n).padStart(2, "0"); };
+                fecha.value = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+                fecha.focus();
+            });
+        });
+    } else {
+        // El lector (pistola) escribe donde esta el foco: mantenerlo siempre en el campo de escaneo.
+        input.focus();
+        document.addEventListener("click", function (ev) {
+            if (!ev.target.closest("input, select, textarea, button, a, summary, label")) { input.focus(); }
+        });
+    }
+})();
+</script>
+{% endif %}
 {% endblock %}

@@ -625,6 +625,17 @@ Si se rechaza, debe registrar motivo.
 
 ---
 
+## 📦 Control de conformados (vigente)
+
+- La bandeja `/panel/control/` incluye el escaneo (solo lector, sin cámara). `/panel/control/recepcion/` solo redirige a la bandeja.
+- El primer escaneo de un remito marca su **salida** (campos `recepcion_fisica_*`, etiquetas "Salida"); si ya fue marcado no se vuelve a marcar y se avisa quién y cuándo.
+- Si el remito no está cargado, el escaneo importa la hoja completa desde el ERP (`importar_remito_desde_erp`); importar nunca marca la salida de ningún remito.
+- `Remito.fecha_posible_entrega` es obligatoria al confirmar la salida; cada alta o cambio crea `EventoTrazabilidad` tipo `fecha_entrega` (`usuario: anterior → nueva`).
+- Usuarios comunes (depósito) ven en la bandeja solo los remitos que ellos escanearon; jefes y superusuarios ven todos. La Torre de control es solo para el rol `jefe` y superusuarios.
+- Detalle en `docs/control_conformados.md` y `docs/estructura.md`.
+
+---
+
 ## 🧠 Prompt base para nuevas tareas
 
 Actúa como arquitecto de software senior y copiloto de implementación.

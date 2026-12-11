@@ -15,6 +15,7 @@ from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Case, CharField, IntegerField, OuterRef, Q, QuerySet, Subquery, Value, When
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 
 from tracking.models import Empresa, Evidencia, EventoTrazabilidad, HojaRuta, Remito
 
@@ -62,8 +63,8 @@ FISICO_PENDIENTES = "pendientes"
 FISICO_RECIBIDOS = "recibidos"
 FISICO_TODOS = "todos"
 FISICO_FILTROS = (
-    (FISICO_PENDIENTES, "Pendientes de recepcion"),
-    (FISICO_RECIBIDOS, "Recibidos"),
+    (FISICO_PENDIENTES, "Sin salida"),
+    (FISICO_RECIBIDOS, "Con salida"),
     (FISICO_TODOS, "Todos"),
 )
 
@@ -119,6 +120,13 @@ def dias_transcurridos(fecha_despacho: date | None, recepcion_at: datetime | Non
 
 
 # --- Bandeja ---------------------------------------------------------------------------------
+def _entero_o_none(valor) -> int | None:
+    try:
+        return int(str(valor).strip())
+    except (TypeError, ValueError):
+        return None
+
+
 @dataclass
 class FiltrosControl:
     fisico: str = FISICO_PENDIENTES
@@ -126,28 +134,50 @@ class FiltrosControl:
     alerta: str = ""
     sucursal: str = ""
     q: str = ""
-    # Solo los usa la Torre de control (la bandeja no los expone): rango de fecha de despacho y tipo de transporte.
+    # Solo los usa la Torre de control: rango de fecha de despacho.
     desde: date | None = None
     hasta: date | None = None
-    transporte: str = ""  # "", TRANSPORTE_PROPIO o TRANSPORTE_TERCEROS
+    transporte: str = ""  # grupo: "", TRANSPORTE_PROPIO o TRANSPORTE_TERCEROS (la Torre y la bandeja)
+    # Solo bandeja:
+    transportista: str = ""  # nombre del transporte de terceros (HojaRuta.transporte)
+    cliente: str = ""  # texto contenido en el cliente del remito
+    usuario: int | None = None  # id del usuario que marco la salida (select para jefes)
+    entrega_desde: date | None = None  # rango de fecha posible de entrega
+    entrega_hasta: date | None = None
+    hoja: str = ""  # nro_entrega exacto (link "ver los que faltan de esta hoja")
+    remito_id: int | None = None  # remito recien escaneado (tarjeta de confirmacion)
 
     @classmethod
-    def desde_querydict(cls, data) -> "FiltrosControl":
-        fisico = (data.get("fisico") or FISICO_PENDIENTES).strip()
+    def desde_querydict(cls, data, *, fisico_default: str = FISICO_PENDIENTES) -> "FiltrosControl":
+        remito_id = _entero_o_none(data.get("remito"))
+        if remito_id is not None:
+            fisico_default = FISICO_TODOS  # al escanear hay que ver el remito aunque ya tenga salida
+        fisico = (data.get("fisico") or fisico_default).strip()
         if fisico not in {codigo for codigo, _ in FISICO_FILTROS}:
-            fisico = FISICO_PENDIENTES
+            fisico = fisico_default
         digital = (data.get("digital") or "").strip()
         if digital not in {codigo for codigo, _ in DIGITAL_FILTROS}:
             digital = ""
         alerta = (data.get("alerta") or "").strip()
         if alerta not in {codigo for codigo, _ in ALERTA_FILTROS}:
             alerta = ""
+        transporte = (data.get("transporte") or "").strip()
+        if transporte not in {codigo for codigo, _ in TRANSPORTE_FILTROS}:
+            transporte = ""
         return cls(
             fisico=fisico,
             digital=digital,
             alerta=alerta,
             sucursal=(data.get("sucursal") or "").strip()[:120],
             q=(data.get("q") or "").strip()[:120],
+            transporte=transporte,
+            transportista=(data.get("transportista") or "").strip()[:120],
+            cliente=(data.get("cliente") or "").strip()[:120],
+            usuario=_entero_o_none(data.get("usuario")),
+            entrega_desde=parse_date((data.get("entrega_desde") or "").strip()),
+            entrega_hasta=parse_date((data.get("entrega_hasta") or "").strip()),
+            hoja=(data.get("hoja") or "").strip()[:60],
+            remito_id=remito_id,
         )
 
 
@@ -210,10 +240,13 @@ def chofer_vehiculo_para_mostrar(transporte_tipo: str | None, chofer: str | None
     return {"chofer": (chofer or "").strip(), "flete": (flete or "").strip()}
 
 
-def q_transporte(grupo: str) -> Q:
-    """Condicion SQL equivalente a `GRUPO_TRANSPORTE == grupo` (terceros tiene prioridad sobre propio)."""
-    tercero = Q(hoja_ruta__transporte_tipo__icontains="tercero")
-    propio = Q(hoja_ruta__transporte_tipo__icontains="propio")
+def q_transporte(grupo: str, prefijo: str = "hoja_ruta__") -> Q:
+    """Condicion SQL equivalente a `GRUPO_TRANSPORTE == grupo` (terceros tiene prioridad sobre propio).
+
+    `prefijo` permite usarla sobre HojaRuta directamente (prefijo="") o sobre Remito (por defecto).
+    """
+    tercero = Q(**{f"{prefijo}transporte_tipo__icontains": "tercero"})
+    propio = Q(**{f"{prefijo}transporte_tipo__icontains": "propio"})
     if grupo == TRANSPORTE_TERCEROS:
         return tercero
     if grupo == TRANSPORTE_PROPIO:
@@ -251,16 +284,34 @@ def q_alerta(alerta: str, empresa: Empresa, hoy: date) -> Q:
 
 
 def remitos_de_control(
-    empresa: Empresa, filtros: FiltrosControl, *, hoy: date | None = None, para_agregar: bool = False
+    empresa: Empresa,
+    filtros: FiltrosControl,
+    *,
+    hoy: date | None = None,
+    para_agregar: bool = False,
+    solo_de_usuario: User | None = None,
+    ids_visibles: tuple[int, ...] | list[int] = (),
 ) -> QuerySet[Remito]:
     """Todos los remitos de la empresa (sin restringir a los conformados), salvo los de hojas ANULADAS.
 
     Anota `digital_estado` y `digital_evidencia_id` con la evidencia mas relevante del remito.
     Con `para_agregar=True` devuelve el queryset base liviano (sin select_related, anotaciones ni orden)
     para usarlo en agregaciones de la Torre.
+
+    Con `solo_de_usuario` la bandeja se acota a lo que ese usuario escaneo (`recepcion_fisica_por`) mas los
+    `ids_visibles` (remito recien escaneado/importado en su sesion, para poder confirmarlo). Excepcion: si se filtra
+    por una hoja (`filtros.hoja`) donde el usuario ya marco alguna salida, ve todos los remitos de esa hoja
+    (para poder completar los que faltan).
     """
     hoy = hoy or timezone.localdate()
     qs = Remito.objects.filter(empresa=empresa).exclude(hoja_ruta__estado=HojaRuta.Estado.ANULADA)
+    if solo_de_usuario is not None:
+        visibles = Q(recepcion_fisica_por=solo_de_usuario) | Q(pk__in=list(ids_visibles))
+        if filtros.hoja and Remito.objects.filter(
+            empresa=empresa, hoja_ruta__nro_entrega=filtros.hoja, recepcion_fisica_por=solo_de_usuario
+        ).exists():
+            visibles = Q(hoja_ruta__nro_entrega=filtros.hoja)
+        qs = qs.filter(visibles)
     if not para_agregar:
         evidencias = (
             Evidencia.objects.filter(remito=OuterRef("pk")).annotate(_prioridad=_PRIORIDAD_DIGITAL).order_by("_prioridad", "-fecha_carga", "-pk")
@@ -292,6 +343,20 @@ def remitos_de_control(
 
     if filtros.sucursal:
         qs = qs.filter(hoja_ruta__sucursal=filtros.sucursal)
+    if filtros.transportista:
+        qs = qs.filter(hoja_ruta__transporte__iexact=filtros.transportista)
+    if filtros.cliente:
+        qs = qs.filter(cliente__icontains=filtros.cliente)
+    if filtros.usuario is not None:
+        qs = qs.filter(recepcion_fisica_por_id=filtros.usuario)
+    if filtros.entrega_desde:
+        qs = qs.filter(fecha_posible_entrega__gte=filtros.entrega_desde)
+    if filtros.entrega_hasta:
+        qs = qs.filter(fecha_posible_entrega__lte=filtros.entrega_hasta)
+    if filtros.hoja:
+        qs = qs.filter(hoja_ruta__nro_entrega=filtros.hoja)
+    if filtros.remito_id is not None:
+        qs = qs.filter(pk=filtros.remito_id)
 
     if filtros.q:
         qs = qs.filter(
@@ -319,6 +384,31 @@ def sucursales_de_empresa(empresa: Empresa) -> list[str]:
         .distinct()
         .order_by("sucursal")
     )
+
+
+def transportistas_de_empresa(empresa: Empresa) -> list[str]:
+    """Nombres de transporte de terceros cargados en las hojas de la empresa (para el filtro)."""
+    return list(
+        HojaRuta.objects.filter(empresa=empresa)
+        .filter(q_transporte(TRANSPORTE_TERCEROS, prefijo=""))
+        .exclude(transporte="")
+        .values_list("transporte", flat=True)
+        .distinct()
+        .order_by("transporte")
+    )
+
+
+def usuarios_que_marcaron(empresa: Empresa) -> list[User]:
+    """Usuarios que marcaron al menos una salida en la empresa (select de usuario para jefes)."""
+    return list(User.objects.filter(remitos_recibidos__empresa=empresa).distinct().order_by("username"))
+
+
+def resumen_hoja_salida(hoja: HojaRuta, user: User) -> dict:
+    """Avance de salida de una hoja: remitos marcados por `user`, y numeros de los que siguen sin salida."""
+    remitos = Remito.objects.filter(hoja_ruta=hoja).order_by("numero")
+    faltantes = list(remitos.filter(recepcion_fisica_at__isnull=True).values_list("numero", flat=True))
+    escaneados = remitos.filter(recepcion_fisica_por=user).count()
+    return {"hoja": hoja, "total": remitos.count(), "escaneados": escaneados, "faltantes": faltantes}
 
 
 def armar_fila(remito: Remito, empresa: Empresa, hoy: date) -> dict:
@@ -377,12 +467,38 @@ def _quien(user: User) -> str:
     return user.get_username()
 
 
-@transaction.atomic
-def marcar_recepcion_fisica(*, remito: Remito, user: User, observacion: str = "") -> tuple[Remito, bool]:
-    """Marca el remito como recibido fisicamente. Idempotente: devuelve (remito, creada).
+def _texto_fecha(fecha: date | None) -> str:
+    return fecha.strftime("%d/%m/%Y") if fecha else "sin fecha"
 
-    Si ya estaba recibido no se modifica nada ni se duplica el evento (creada=False). No toca la
-    Evidencia ni el estado del remito: el conformado digital es independiente.
+
+@transaction.atomic
+def registrar_fecha_posible_entrega(*, remito: Remito, user: User, fecha: date | None) -> bool:
+    """Guarda la fecha posible de entrega y deja EventoTrazabilidad "usuario: anterior -> nueva". False si no cambio."""
+    anterior = remito.fecha_posible_entrega
+    if anterior == fecha:
+        return False
+    Remito.objects.filter(pk=remito.pk, empresa_id=remito.empresa_id).update(fecha_posible_entrega=fecha)
+    remito.fecha_posible_entrega = fecha
+    EventoTrazabilidad.objects.create(
+        hoja_ruta=remito.hoja_ruta,
+        empresa=remito.empresa,
+        remito=remito,
+        tipo=EventoTrazabilidad.Tipo.FECHA_ENTREGA,
+        canal="interno",
+        detalle=f"{_quien(user)}: {_texto_fecha(anterior)} \u2192 {_texto_fecha(fecha)}",
+    )
+    return True
+
+
+@transaction.atomic
+def marcar_recepcion_fisica(
+    *, remito: Remito, user: User, observacion: str = "", fecha_posible_entrega: date | None = None
+) -> tuple[Remito, bool]:
+    """Marca la SALIDA fisica del remito (campos `recepcion_fisica_*`). Idempotente: devuelve (remito, creada).
+
+    Si ya estaba marcado no se modifica nada ni se duplica el evento (creada=False; la fecha tampoco se toca).
+    Con `fecha_posible_entrega` la registra (con su evento) junto con la marca. No toca la Evidencia ni el estado
+    del remito: el conformado digital es independiente.
     """
     ahora = timezone.now()
     actualizados = Remito.objects.filter(pk=remito.pk, empresa_id=remito.empresa_id, recepcion_fisica_at__isnull=True).update(
@@ -394,7 +510,7 @@ def marcar_recepcion_fisica(*, remito: Remito, user: User, observacion: str = ""
     if not actualizados:
         return remito, False
 
-    detalle = f"Recepcion fisica marcada por {_quien(user)}."
+    detalle = f"Salida fisica marcada por {_quien(user)}."
     if remito.recepcion_fisica_obs:
         detalle += f" Observacion: {remito.recepcion_fisica_obs}"
     EventoTrazabilidad.objects.create(
@@ -405,12 +521,14 @@ def marcar_recepcion_fisica(*, remito: Remito, user: User, observacion: str = ""
         canal="interno",
         detalle=detalle,
     )
+    if fecha_posible_entrega is not None:
+        registrar_fecha_posible_entrega(remito=remito, user=user, fecha=fecha_posible_entrega)
     return remito, True
 
 
 @transaction.atomic
 def revertir_recepcion_fisica(*, remito: Remito, user: User, motivo: str) -> Remito:
-    """Quita la recepcion fisica (solo jefatura; el permiso lo valida la vista). Exige motivo y deja evento."""
+    """Quita la salida fisica (solo jefatura; el permiso lo valida la vista). Exige motivo y deja evento."""
     motivo = (motivo or "").strip()
     if not motivo:
         raise ControlConformadosError("Indica el motivo de la reversion.")
@@ -433,6 +551,6 @@ def revertir_recepcion_fisica(*, remito: Remito, user: User, motivo: str) -> Rem
         remito=remito,
         tipo=EventoTrazabilidad.Tipo.REVERSION_RECEPCION,
         canal="interno",
-        detalle=f"Recepcion fisica revertida por {_quien(user)} (marcada por {quien_marco} el {cuando}). Motivo: {motivo[:500]}",
+        detalle=f"Salida fisica revertida por {_quien(user)} (marcada por {quien_marco} el {cuando}). Motivo: {motivo[:500]}",
     )
     return remito

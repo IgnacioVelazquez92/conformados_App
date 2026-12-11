@@ -122,14 +122,27 @@ def can_ver_control_conformados(user: User) -> bool:
     return can_recepcion_fisica(user) or can_audit_remitos(user)
 
 
+ROL_JEFE = "jefe"
+
+
 def can_ver_torre(user: User) -> bool:
-    """Puede ver la Torre de control (indicadores y desempeno por transporte): Jefe por defecto; superusuario siempre."""
+    """Torre de control: SOLO el rol 'jefe' (con el flag activo) y superusuarios. Otros roles nunca, aunque tengan el flag."""
     if not user.is_authenticated:
         return False
     if user.is_superuser:
         return True
     profile = get_or_create_profile(user)
-    return RoleDefinition.permission_map(profile.rol)["can_ver_torre"]
+    return profile.rol == ROL_JEFE and RoleDefinition.permission_map(profile.rol)["can_ver_torre"]
+
+
+def can_ver_todos_los_remitos_control(user: User) -> bool:
+    """Ve todos los remitos de la bandeja de control: jefes/superusuarios y auditores sin permiso de escaneo.
+
+    El resto (deposito, etc.) ve solo los remitos que el mismo escaneo (ver `remitos_de_control`).
+    """
+    if can_ver_torre(user):
+        return True
+    return can_audit_remitos(user) and not can_recepcion_fisica(user)
 
 
 def can_completar_datos_erp(user: User) -> bool:

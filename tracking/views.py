@@ -2,6 +2,7 @@ import re
 import uuid
 from datetime import date, datetime, time, timedelta
 from io import BytesIO
+from urllib.parse import urlsplit, urlunsplit
 from pathlib import Path
 
 from openpyxl import Workbook
@@ -18,10 +19,12 @@ from django.core.paginator import Paginator
 from django.core.files.base import File
 from django.core.files.storage import default_storage
 from django.db.models import Count, Exists, Max, Min, OuterRef, Q, Subquery
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.db.models.functions import TruncDate
 
 from .forms import AnularHojaForm, CierreHojaForm, EvidenciaForm, ImportErpForm, ImportPdfForm, ImportSpreadsheetForm, ImportUsersForm, LoginForm, NoEntregadoForm, UserCreateForm, UserDeleteForm, UserUpdateForm, ValidacionEvidenciaForm
@@ -47,7 +50,14 @@ from .services.authz import (
     user_can_access_empresa,
 )
 from .services.admin_ops import anular_hoja_ruta, cerrar_hoja_ruta, validar_evidencia as validar_evidencia_service
-from .services.control_conformados import sucursales_de_empresa
+from .services.control_conformados import (
+    TRANSPORTE_PROPIO,
+    TRANSPORTE_TERCEROS,
+    q_transporte,
+    sucursales_de_empresa,
+    transporte_para_mostrar,
+)
+from .services.querystring import armar_querystring
 from .services.conformados import registrar_evidencia, registrar_intento_acceso_portal, registrar_intento_no_entregado
 from .services.email_alerts import send_public_access_alert
 from .services.import_erp import import_hoja_desde_erp, obtener_hoja_desde_erp, resolver_tenant
@@ -137,6 +147,27 @@ def _sucursales_opciones(request: HttpRequest) -> list[str]:
     return sucursales_de_empresa(empresa) if empresa else []
 
 
+# Filtro "Tipo de transporte" del panel: solo Propio / Tercero (los valores salen de las constantes de control_conformados).
+PANEL_TRANSPORTE_CHOICES = (("", "Todos"), (TRANSPORTE_PROPIO, "Propio"), (TRANSPORTE_TERCEROS, "Tercero"))
+
+
+def _transporte_param(request: HttpRequest) -> str:
+    valor = request.GET.get("transporte", "").strip()
+    return valor if valor in (TRANSPORTE_PROPIO, TRANSPORTE_TERCEROS) else ""
+
+
+def _cliente_param(request: HttpRequest) -> str:
+    return request.GET.get("cliente", "").strip()[:120]
+
+
+def _destino_seguro(request: HttpRequest, default: str, *, campo: str = "next", origen=None) -> str:
+    """URL `next` (por defecto del POST) solo si es del mismo host; si no, `default`. Evita open redirects."""
+    destino = (origen if origen is not None else request.POST).get(campo, "")
+    if destino and url_has_allowed_host_and_scheme(destino, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return destino
+    return default
+
+
 def _get_scoped_hoja_or_404(request: HttpRequest, oid: str, empresa_slug: str = "") -> HojaRuta:
     if empresa_slug:
         empresas = get_user_empresas(request.user)
@@ -204,6 +235,8 @@ def _hojas_filtradas_context(request: HttpRequest, *, usar_fechas: bool = True) 
     estado = request.GET.get("estado", "").strip()
     q = request.GET.get("q", "").strip()
     sucursal = _sucursal_param(request)
+    transporte = _transporte_param(request)
+    cliente = _cliente_param(request)
     today = timezone.localdate()
     desde = _parse_dashboard_date(request.GET.get("desde"), today - timedelta(days=29)) if usar_fechas else None
     hasta = _parse_dashboard_date(request.GET.get("hasta"), today) if usar_fechas else None
@@ -237,11 +270,18 @@ def _hojas_filtradas_context(request: HttpRequest, *, usar_fechas: bool = True) 
         hojas_qs = hojas_qs.filter(nro_entrega__icontains=q)
     if sucursal:
         hojas_qs = hojas_qs.filter(sucursal=sucursal)
+    if transporte:
+        hojas_qs = hojas_qs.filter(q_transporte(transporte, prefijo=""))
+    if cliente:
+        # Subconsulta (no join): un filter() sobre "remitos" alteraria los Count() de remitos de la hoja.
+        hojas_qs = hojas_qs.filter(Exists(Remito.objects.filter(hoja_ruta=OuterRef("pk"), cliente__icontains=cliente)))
 
     return {
         "estado": estado,
         "q": q,
         "sucursal": sucursal,
+        "transporte": transporte,
+        "cliente": cliente,
         "sucursales": _sucursales_opciones(request),
         "desde": desde,
         "hasta": hasta,
@@ -381,6 +421,7 @@ def _timeline_badge_class(tipo: str) -> str:
         EventoTrazabilidad.Tipo.ANULACION: "bg-danger",
         EventoTrazabilidad.Tipo.RECEPCION_FISICA: "bg-success",
         EventoTrazabilidad.Tipo.REVERSION_RECEPCION: "bg-warning text-dark",
+        EventoTrazabilidad.Tipo.FECHA_ENTREGA: "bg-info text-dark",
     }.get(tipo, "bg-secondary")
 
 
@@ -677,6 +718,8 @@ def panel_home(request: HttpRequest) -> HttpResponse:
     filtros = _hojas_filtradas_context(request, usar_fechas=False)
     paginator = Paginator(filtros["hojas_qs"], 20)
     page_obj = paginator.get_page(request.GET.get("page"))
+    # Un solo armado de querystring (paginacion, links de estado y exportar) con los mismos filtros.
+    base = {"q": filtros["q"], "sucursal": filtros["sucursal"], "transporte": filtros["transporte"], "cliente": filtros["cliente"]}
     return render(
         request,
         "tracking/panel_home.html",
@@ -687,6 +730,15 @@ def panel_home(request: HttpRequest) -> HttpResponse:
             "estado": filtros["estado"],
             "q": filtros["q"],
             "sucursal": filtros["sucursal"],
+            "transporte": filtros["transporte"],
+            "cliente": filtros["cliente"],
+            "transporte_choices": PANEL_TRANSPORTE_CHOICES,
+            "qs_filtros": armar_querystring({**base, "estado": filtros["estado"]}),
+            "qs_estado": {
+                "todas": armar_querystring(base),
+                "abierta": armar_querystring({**base, "estado": "abierta"}),
+                "cerrada": armar_querystring({**base, "estado": "cerrada"}),
+            },
             "sucursales": filtros["sucursales"],
             "estados": HojaRuta.Estado.choices,
             "can_import_pdf": can_import_pdf(request.user),
@@ -935,6 +987,9 @@ def panel_hoja_detalle(request: HttpRequest, oid: str, empresa_slug: str = "") -
     )
 
 
+EVIDENCIAS_PAGE_SIZE = 25
+
+
 @login_required
 def panel_evidencias(request: HttpRequest) -> HttpResponse:
     if not can_review_evidence(request.user):
@@ -956,7 +1011,7 @@ def panel_evidencias(request: HttpRequest) -> HttpResponse:
     if estado:
         evidencias_qs = evidencias_qs.filter(estado_validacion=estado)
 
-    paginator = Paginator(evidencias_qs, 25)
+    paginator = Paginator(evidencias_qs, EVIDENCIAS_PAGE_SIZE)
     page_number = request.GET.get("page")
     page_obj = paginator.get_page(page_number)
     return render(
@@ -970,6 +1025,9 @@ def panel_evidencias(request: HttpRequest) -> HttpResponse:
             "sucursal": sucursal,
             "sucursales": _sucursales_opciones(request),
             "estados": Evidencia.EstadoValidacion.choices,
+            # Mantiene filtros y pagina al ir a validar y al volver (get_full_path incluye el querystring).
+            "next_url": request.get_full_path(),
+            "qs_paginacion": armar_querystring({"remito": remito_q, "estado": estado, "sucursal": sucursal}),
         },
     )
 
@@ -1091,6 +1149,10 @@ def panel_auditoria_remito_detalle(request: HttpRequest, remito_id: int) -> Http
             "fecha_ultima_evidencia": evidencias[0].fecha_carga if evidencias else None,
             "total_evidencias": len(evidencias),
             "total_intentos": len(intentos),
+            "hoja": remito.hoja_ruta,
+            "transporte": transporte_para_mostrar(remito.hoja_ruta.transporte_tipo, remito.hoja_ruta.transporte),
+            "puede_editar_fecha": can_recepcion_fisica(request.user),
+            "next_url": request.get_full_path(),
         },
     )
 
@@ -1474,6 +1536,12 @@ def panel_exportar_excel(request: HttpRequest) -> HttpResponse:
     sucursal = _sucursal_param(request)
     if sucursal:
         hojas = hojas.filter(sucursal=sucursal)
+    transporte = _transporte_param(request)
+    if transporte:
+        hojas = hojas.filter(q_transporte(transporte, prefijo=""))
+    cliente = _cliente_param(request)
+    if cliente:
+        hojas = hojas.filter(Exists(Remito.objects.filter(hoja_ruta=OuterRef("pk"), cliente__icontains=cliente)))
 
     wb = Workbook()
     ws = wb.active
@@ -1815,6 +1883,34 @@ def no_entregado(request: HttpRequest, canal: str, oid: str) -> HttpResponse:
     )
 
 
+def _url_tras_validar(request: HttpRequest, volver_url: str) -> str:
+    """Vuelve al listado de evidencias exactamente donde estaba; si la pagina quedo vacia (se filtraba por estado), cae a la anterior."""
+    partes = urlsplit(volver_url)
+    if partes.path != reverse("panel-evidencias"):
+        return volver_url
+    params = QueryDict(partes.query, mutable=True)
+    pagina = _entero_positivo(params.get("page"))
+    if pagina > 1:
+        listado = _scope_by_empresa(request, Evidencia.objects.all())
+        if params.get("sucursal"):
+            listado = listado.filter(hoja_ruta__sucursal=params["sucursal"].strip()[:120])
+        if params.get("remito"):
+            listado = listado.filter(remito__numero__icontains=params["remito"].strip())
+        if params.get("estado"):
+            listado = listado.filter(estado_validacion=params["estado"].strip())
+        ultima = max(1, -(-listado.count() // EVIDENCIAS_PAGE_SIZE))
+        if pagina > ultima:
+            params["page"] = str(ultima)
+    return urlunsplit(("", "", partes.path, params.urlencode(), ""))
+
+
+def _entero_positivo(valor) -> int:
+    try:
+        return max(1, int(valor))
+    except (TypeError, ValueError):
+        return 1
+
+
 @login_required
 def validar_evidencia(request: HttpRequest, evidencia_id: int) -> HttpResponse:
     if not can_review_evidence(request.user):
@@ -1826,6 +1922,8 @@ def validar_evidencia(request: HttpRequest, evidencia_id: int) -> HttpResponse:
         pk=evidencia_id,
     )
     request.active_empresa = evidencia.empresa
+    # Listado de origen (con sus filtros y pagina): llega como `next` por GET (link) o POST (hidden), siempre validado.
+    volver_url = _destino_seguro(request, "", origen=request.POST if request.method == "POST" else request.GET) or reverse("panel-evidencias")
     if request.method == "POST":
         form = ValidacionEvidenciaForm(request.POST)
         if form.is_valid():
@@ -1839,14 +1937,19 @@ def validar_evidencia(request: HttpRequest, evidencia_id: int) -> HttpResponse:
                 form.add_error(None, str(exc))
             else:
                 messages.success(request, "Evidencia validada correctamente.")
-                return redirect("panel-evidencias")
+                return redirect(_url_tras_validar(request, volver_url))
     else:
         form = ValidacionEvidenciaForm(initial={"estado": evidencia.estado_validacion})
 
     return render(
         request,
         "tracking/validar_evidencia.html",
-        {"evidencia": evidencia, "form": form, "archivo": _build_evidencia_file_context(evidencia)},
+        {
+            "evidencia": evidencia,
+            "form": form,
+            "archivo": _build_evidencia_file_context(evidencia),
+            "volver_url": volver_url,
+        },
     )
 
 
