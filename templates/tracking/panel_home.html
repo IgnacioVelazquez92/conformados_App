@@ -90,10 +90,10 @@
     {% endif %}
     {% if can_recepcion_fisica %}
     <div class="col-12 col-md-6 col-xl-3">
-        <a class="quick-access-card d-flex align-items-center justify-content-between gap-3 p-3 h-100 text-decoration-none" href="/panel/control/recepcion/">
+        <a class="quick-access-card d-flex align-items-center justify-content-between gap-3 p-3 h-100 text-decoration-none" href="/panel/control/">
             <div>
-                <div class="fw-semibold text-dark">Recepcion fisica</div>
-                <div class="small text-secondary">Escanear remitos que volvieron.</div>
+                <div class="fw-semibold text-dark">Escanear salida</div>
+                <div class="small text-secondary">Escanear remitos que salen del deposito.</div>
             </div>
             <span class="quick-access-icon bg-primary-subtle text-primary"><i class="bi bi-upc-scan"></i></span>
         </a>
@@ -134,18 +134,28 @@
         </div>
     </div>
     <form class="row g-2 align-items-end px-3 px-lg-4 pb-3" method="get" aria-label="Filtros de hojas de ruta">
-        <div class="col-12 col-lg-4">
+        <div class="col-12 col-lg-3">
             <label class="form-label small fw-semibold text-secondary" for="tabla-q">Numero de entrega</label>
             <input id="tabla-q" type="text" class="form-control" name="q" placeholder="Ej: ER0010011838" value="{{ q }}" />
         </div>
         <div class="col-12 col-lg-3">
+            <label class="form-label small fw-semibold text-secondary" for="tabla-cliente">Cliente</label>
+            <input id="tabla-cliente" type="search" class="form-control" name="cliente" placeholder="Hojas con remitos de este cliente" value="{{ cliente }}" />
+        </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small fw-semibold text-secondary" for="tabla-transporte">Tipo de transporte</label>
+            <select id="tabla-transporte" class="form-select" name="transporte">
+                {% for value, label in transporte_choices %}<option value="{{ value }}" {% if transporte == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-lg-2">
             <label class="form-label small fw-semibold text-secondary" for="tabla-sucursal">Sucursal</label>
             <select id="tabla-sucursal" class="form-select" name="sucursal">
                 <option value="">Todas</option>
                 {% for s in sucursales %}<option value="{{ s }}" {% if sucursal == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
             </select>
         </div>
-        <div class="col-12 col-lg-5 d-grid d-lg-flex gap-2">
+        <div class="col-12 col-lg-2 d-grid d-lg-flex gap-2">
             {% if estado %}
                 <input type="hidden" name="estado" value="{{ estado }}" />
             {% endif %}
@@ -154,23 +164,19 @@
         </div>
         <div class="col-12">
             <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Filtros rapidos por estado">
-                <a class="btn {% if not estado %}btn-dark{% else %}btn-outline-dark{% endif %}" href="/panel/?{% if q %}q={{ q|urlencode }}&{% endif %}{% if sucursal %}sucursal={{ sucursal|urlencode }}{% endif %}">Todas</a>
-                <a class="btn {% if estado == 'abierta' %}btn-dark{% else %}btn-outline-dark{% endif %}" href="/panel/?estado=abierta{% if q %}&q={{ q|urlencode }}{% endif %}{% if sucursal %}&sucursal={{ sucursal|urlencode }}{% endif %}">Abiertas</a>
-                <a class="btn {% if estado == 'cerrada' %}btn-dark{% else %}btn-outline-dark{% endif %}" href="/panel/?estado=cerrada{% if q %}&q={{ q|urlencode }}{% endif %}{% if sucursal %}&sucursal={{ sucursal|urlencode }}{% endif %}">Cerradas</a>
+                <a class="btn {% if not estado %}btn-dark{% else %}btn-outline-dark{% endif %}" href="/panel/{% if qs_estado.todas %}?{{ qs_estado.todas }}{% endif %}">Todas</a>
+                <a class="btn {% if estado == 'abierta' %}btn-dark{% else %}btn-outline-dark{% endif %}" href="/panel/?{{ qs_estado.abierta }}">Abiertas</a>
+                <a class="btn {% if estado == 'cerrada' %}btn-dark{% else %}btn-outline-dark{% endif %}" href="/panel/?{{ qs_estado.cerrada }}">Cerradas</a>
             </div>
         </div>
     </form>
     {% if can_export_excel %}
     <form class="row g-2 align-items-end px-3 px-lg-4 pb-3 border-top pt-3" method="get" action="/panel/exportar/excel/" aria-label="Exportar hojas de ruta">
-        {% if estado %}
-            <input type="hidden" name="estado" value="{{ estado }}" />
-        {% endif %}
-        {% if q %}
-            <input type="hidden" name="q" value="{{ q }}" />
-        {% endif %}
-        {% if sucursal %}
-            <input type="hidden" name="sucursal" value="{{ sucursal }}" />
-        {% endif %}
+        {% if estado %}<input type="hidden" name="estado" value="{{ estado }}" />{% endif %}
+        {% if q %}<input type="hidden" name="q" value="{{ q }}" />{% endif %}
+        {% if sucursal %}<input type="hidden" name="sucursal" value="{{ sucursal }}" />{% endif %}
+        {% if transporte %}<input type="hidden" name="transporte" value="{{ transporte }}" />{% endif %}
+        {% if cliente %}<input type="hidden" name="cliente" value="{{ cliente }}" />{% endif %}
         <div class="col-6 col-lg-3">
             <label class="form-label small fw-semibold text-secondary" for="export-desde">Exportar desde</label>
             <input id="export-desde" type="date" class="form-control" name="desde" />
@@ -183,7 +189,7 @@
             <button class="btn btn-outline-success" type="submit">
                 <i class="bi bi-file-earmark-excel me-1"></i> Exportar listado
             </button>
-            <div class="small text-secondary">Respeta busqueda, estado y sucursal; las fechas son opcionales.</div>
+            <div class="small text-secondary">Respeta busqueda, cliente, tipo de transporte, estado y sucursal; las fechas son opcionales.</div>
         </div>
     </form>
     {% endif %}
@@ -194,6 +200,7 @@
                     <th>Entrega</th>
                     <th>Empresa</th>
                     <th>Fecha</th>
+                    <th>Transporte</th>
                     <th>Estado</th>
                     <th>Remitos</th>
                     <th class="d-none d-xl-table-cell">OID</th>
@@ -206,6 +213,11 @@
                     <td class="fw-semibold">{{ hoja.nro_entrega }}</td>
                     <td>{{ hoja.empresa.name }}</td>
                     <td>{{ hoja.fecha|date:"d/m/Y" }}</td>
+                    <td>
+                        {% if "tercero" in hoja.transporte_tipo|lower %}<span class="badge text-bg-warning">Tercero</span>{% if hoja.transporte %}<div class="small text-secondary">{{ hoja.transporte }}</div>{% endif %}
+                        {% elif "propio" in hoja.transporte_tipo|lower %}<span class="badge text-bg-primary">Propio</span>
+                        {% else %}<span class="text-secondary">-</span>{% endif %}
+                    </td>
                     <td><span class="badge text-bg-light border">{{ hoja.get_estado_display }}</span></td>
                     <td>
                         <div class="small fw-semibold">{{ hoja.remitos_conformados }} con avance / {{ hoja.remitos_pendientes }} pendientes</div>
@@ -227,7 +239,7 @@
                 </tr>
             {% empty %}
                 <tr>
-                    <td colspan="7" class="text-center text-secondary py-4">No hay hojas cargadas para los filtros seleccionados.</td>
+                    <td colspan="8" class="text-center text-secondary py-4">No hay hojas cargadas para los filtros seleccionados.</td>
                 </tr>
             {% endfor %}
             </tbody>
@@ -242,7 +254,7 @@
             <ul class="pagination pagination-sm mb-0">
                 <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
                     {% if page_obj.has_previous %}
-                        <a class="page-link" href="/panel/?page={{ page_obj.previous_page_number }}{% if estado %}&estado={{ estado|urlencode }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}{% if sucursal %}&sucursal={{ sucursal|urlencode }}{% endif %}">Anterior</a>
+                        <a class="page-link" href="/panel/?page={{ page_obj.previous_page_number }}{% if qs_filtros %}&{{ qs_filtros }}{% endif %}">Anterior</a>
                     {% else %}
                         <span class="page-link">Anterior</span>
                     {% endif %}
@@ -250,7 +262,7 @@
                 <li class="page-item disabled"><span class="page-link">{{ page_obj.number }}</span></li>
                 <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
                     {% if page_obj.has_next %}
-                        <a class="page-link" href="/panel/?page={{ page_obj.next_page_number }}{% if estado %}&estado={{ estado|urlencode }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}{% if sucursal %}&sucursal={{ sucursal|urlencode }}{% endif %}">Siguiente</a>
+                        <a class="page-link" href="/panel/?page={{ page_obj.next_page_number }}{% if qs_filtros %}&{{ qs_filtros }}{% endif %}">Siguiente</a>
                     {% else %}
                         <span class="page-link">Siguiente</span>
                     {% endif %}

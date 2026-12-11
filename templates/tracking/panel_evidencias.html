@@ -57,7 +57,7 @@
                     <td>{{ evidencia.remito.numero }}</td>
                     <td>{{ evidencia.canal }}</td>
                     <td>{{ evidencia.estado_validacion }}</td>
-                    <td><a class="btn btn-sm btn-dark" href="/panel/evidencias/{{ evidencia.id }}/validar/">Validar</a></td>
+                    <td><a class="btn btn-sm btn-dark" href="/panel/evidencias/{{ evidencia.id }}/validar/?next={{ next_url|urlencode:'' }}">Validar</a></td>
                 </tr>
                 {% empty %}
                 <tr>
@@ -77,10 +77,10 @@
             <ul class="pagination pagination-sm mb-0">
                 {% if page_obj.has_previous %}
                 <li class="page-item">
-                    <a class="page-link" href="?page=1&remito={{ remito|urlencode }}&estado={{ estado|urlencode }}&sucursal={{ sucursal|urlencode }}">&laquo;</a>
+                    <a class="page-link" href="?page=1{% if qs_paginacion %}&{{ qs_paginacion }}{% endif %}">&laquo;</a>
                 </li>
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}&remito={{ remito|urlencode }}&estado={{ estado|urlencode }}&sucursal={{ sucursal|urlencode }}">&lsaquo;</a>
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if qs_paginacion %}&{{ qs_paginacion }}{% endif %}">&lsaquo;</a>
                 </li>
                 {% else %}
                 <li class="page-item disabled"><span class="page-link">&laquo;</span></li>
@@ -93,10 +93,10 @@
 
                 {% if page_obj.has_next %}
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.next_page_number }}&remito={{ remito|urlencode }}&estado={{ estado|urlencode }}&sucursal={{ sucursal|urlencode }}">&rsaquo;</a>
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if qs_paginacion %}&{{ qs_paginacion }}{% endif %}">&rsaquo;</a>
                 </li>
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}&remito={{ remito|urlencode }}&estado={{ estado|urlencode }}&sucursal={{ sucursal|urlencode }}">&raquo;</a>
+                    <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if qs_paginacion %}&{{ qs_paginacion }}{% endif %}">&raquo;</a>
                 </li>
                 {% else %}
                 <li class="page-item disabled"><span class="page-link">&rsaquo;</span></li>

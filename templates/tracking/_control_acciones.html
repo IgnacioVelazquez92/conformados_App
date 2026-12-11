@@ -1,11 +1,7 @@
 {# Acciones de un remito de Control de conformados. Requiere: fila, next_url y los flags puede_*. Opcional: acciones_class (por defecto fila que envuelve; la bandeja usa "d-grid gap-1" para apilarlas del mismo ancho). #}
 <div class="{% if acciones_class %}{{ acciones_class }}{% else %}d-flex flex-wrap gap-2 align-items-center{% endif %}">
     {% if puede_marcar and not fila.recibido %}
-    <form method="post" action="{% url 'panel-control-recibir' fila.remito.id %}" class="d-grid">
-        {% csrf_token %}
-        <input type="hidden" name="next" value="{{ next_url }}">
-        <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-box-arrow-in-down me-1"></i>Marcar recibido</button>
-    </form>
+    <a class="btn btn-sm btn-success" href="{% url 'panel-control-conformados' %}?remito={{ fila.remito.id }}"><i class="bi bi-box-arrow-right me-1"></i>Marcar salida</a>
     {% endif %}
     {% if puede_ver_digital and fila.digital_evidencia_id %}
         <a class="btn btn-sm btn-outline-primary" href="{% url 'panel-descargar-evidencia' fila.digital_evidencia_id %}?inline=1" target="_blank" rel="noopener">
@@ -18,7 +14,7 @@
 </div>
 {% if puede_revertir and fila.recibido %}
 <details class="mt-2">
-    <summary class="small text-danger">Revertir recepcion</summary>
+    <summary class="small text-danger">Revertir salida</summary>
     <form method="post" action="{% url 'panel-control-revertir' fila.remito.id %}" class="mt-1">
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ next_url }}">

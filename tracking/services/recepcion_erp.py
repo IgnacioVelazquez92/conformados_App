@@ -1,10 +1,11 @@
-"""Recepcion fisica de un remito cuya hoja todavia no esta importada: lo resuelve contra el ERP.
+"""Escaneo de un remito cuya hoja todavia no esta importada: lo resuelve contra el ERP.
 
-Flujo (todo en un paso para el operador):
+Flujo:
 1. Consulta al ERP la hoja de reparto del remito (numero u OID del remito fiscal). FUERA de la transaccion.
 2. Elige la hoja (la mas reciente no anulada), valida el estado local y trae la hoja completa del ERP.
-3. En UNA transaccion: importa la hoja con `_import_parsed_hoja` (origen = importacion automatica) y marca
-   la recepcion fisica. Si algo falla no queda nada a medias.
+3. En UNA transaccion: importa la hoja con `_import_parsed_hoja` (origen = importacion automatica).
+   `importar_remito_desde_erp` SOLO importa (no marca la salida de ningun remito); `recibir_remito_desde_erp`
+   ademas marca la salida del remito escaneado en la misma transaccion. Si algo falla no queda nada a medias.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from tracking.services.import_pdf import _import_parsed_hoja
 class ResultadoRecepcionErp:
     remito: Remito
     hoja: HojaRuta
-    creada: bool  # True si la recepcion fisica se marco ahora
+    creada: bool  # True si la salida fisica se marco ahora (siempre False si solo se importo)
     hoja_existia: bool  # True si la hoja ya estaba en el sistema (abierta) y solo se actualizo
     avisos: list[str] = field(default_factory=list)
 
@@ -86,10 +87,13 @@ def _validar_estado_local(empresa: Empresa, hoja_erp: dict) -> HojaRuta | None:
     return local
 
 
-def recibir_remito_desde_erp(
-    empresa: Empresa, user: User, *, numero: str = "", remito_uid: str = "", observacion: str = ""
+def importar_remito_desde_erp(
+    empresa: Empresa, user: User, *, numero: str = "", remito_uid: str = "", observacion: str = "", marcar: bool = False
 ) -> ResultadoRecepcionErp:
-    """Busca el remito en el ERP, importa su hoja y lo marca como recibido. Levanta `ErpImportError` si no se puede."""
+    """Busca el remito en el ERP e importa su hoja completa. Con `marcar=True` tambien marca la salida del remito.
+
+    Por defecto NO marca la salida de ningun remito (el operador la confirma despues). Levanta `ErpImportError`.
+    """
     tenant = resolver_tenant(empresa)
     filas = consultar_erp(
         buscar_hojas_por_remito,
@@ -113,15 +117,24 @@ def recibir_remito_desde_erp(
 
     quien = user.get_username()
     origen = f"el ERP (importacion automatica al escanear el remito {coincide[0].numero}, usuario {quien})"
+    creada = False
     try:
         with transaction.atomic():
             hoja = _import_parsed_hoja(parsed, None, empresa, origen=origen)
             remito = Remito.objects.select_related("hoja_ruta", "recepcion_fisica_por").get(
                 hoja_ruta=hoja, empresa=empresa, remito_uid=remito_uid_real
             )
-            remito, creada = marcar_recepcion_fisica(remito=remito, user=user, observacion=observacion)
+            if marcar:
+                remito, creada = marcar_recepcion_fisica(remito=remito, user=user, observacion=observacion)
     except IntegrityError as exc:
         raise ErpImportError("Otra persona está importando la misma hoja. Volvé a escanear el remito.") from exc
     except ValueError as exc:  # p. ej. hoja anulada en el medio
         raise ErpImportError(str(exc)) from exc
     return ResultadoRecepcionErp(remito=remito, hoja=hoja, creada=creada, hoja_existia=hoja_local is not None, avisos=avisos)
+
+
+def recibir_remito_desde_erp(
+    empresa: Empresa, user: User, *, numero: str = "", remito_uid: str = "", observacion: str = ""
+) -> ResultadoRecepcionErp:
+    """Importa la hoja del remito desde el ERP y marca su salida en el mismo paso (todo o nada)."""
+    return importar_remito_desde_erp(empresa, user, numero=numero, remito_uid=remito_uid, observacion=observacion, marcar=True)

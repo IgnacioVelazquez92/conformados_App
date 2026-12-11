@@ -18,7 +18,7 @@ from tracking.services.erp_queries import (
     normalizar_clave_remito,
 )
 from tracking.services.import_erp import ErpImportError, build_parsed_from_erp_rows
-from tracking.services.recepcion_erp import elegir_hoja, recibir_remito_desde_erp
+from tracking.services.recepcion_erp import elegir_hoja, importar_remito_desde_erp, recibir_remito_desde_erp
 from tracking.tests.test_import_erp import HOJA_OID, R1, R2, fila
 
 BUSCAR_HOJAS = "tracking.services.recepcion_erp.buscar_hojas_por_remito"
@@ -207,6 +207,8 @@ class RecibirDesdeErpTests(TestCase):
 
 
 class RecepcionVistaErpTests(TestCase):
+    """Escaneo desde la bandeja (/panel/control/escanear/): importa la hoja SIN marcar nada y filtra al remito."""
+
     def setUp(self):
         cache.clear()
         self.empresa = crear_empresa()
@@ -217,30 +219,33 @@ class RecepcionVistaErpTests(TestCase):
         with mock.patch(BUSCAR_HOJAS, return_value=[fila_remito()] if hojas is None else hojas) as m1, mock.patch(
             BUSCAR_HOJA, return_value=hoja_erp_filas() if hoja_filas is None else hoja_filas
         ):
-            return self.client.post("/panel/control/recepcion/", {"codigo": codigo}), m1
+            return self.client.post("/panel/control/escanear/", {"codigo": codigo}, follow=True), m1
 
-    def test_escaneo_importa_y_avisa(self):
+    def test_escaneo_importa_hoja_completa_sin_marcar_ningun_remito(self):
         resp, _ = self.post("0000900028315")
-        res = resp.context["resultado"]
-        self.assertEqual(res["tipo"], "recibido")
-        self.assertIn("Se importó la hoja ER0010017635 automáticamente", res["aviso_importacion"])
-        self.assertContains(resp, "Se importó la hoja ER0010017635 automáticamente")
-        self.assertTrue(Remito.objects.get(remito_uid=R1).recepcion_fisica_at)
+        self.assertContains(resp, "Se importó la hoja ER0010017635 completa desde el ERP")
+        self.assertGreaterEqual(Remito.objects.count(), 1)
+        self.assertFalse(Remito.objects.filter(recepcion_fisica_at__isnull=False).exists())
+        self.assertFalse(EventoTrazabilidad.objects.filter(tipo="recepcion_fisica").exists())
+        remito = Remito.objects.get(remito_uid=R1)
+        self.assertEqual(resp.context["escaneo"]["remito"].pk, remito.pk)  # la bandeja queda filtrada a ese remito
+        self.assertEqual(resp.context["total"], 1)
+        self.assertContains(resp, "Fecha posible de entrega")
 
     def test_escaneo_por_qr(self):
         resp, m = self.post(R1.upper())
-        self.assertEqual(resp.context["resultado"]["tipo"], "recibido")
         self.assertEqual(m.call_args.kwargs["oid"], R1.lower())
+        self.assertEqual(resp.context["escaneo"]["remito"].remito_uid, R1)
 
     def test_si_ya_esta_cargado_no_consulta_el_erp(self):
         self.post()
         resp, m = self.post()
-        self.assertEqual(resp.context["resultado"]["tipo"], "ya_recibido")
         m.assert_not_called()
+        self.assertEqual(resp.context["escaneo"]["remito"].remito_uid, R1)
 
     def test_errores_del_erp_son_amigables(self):
         with mock.patch(BUSCAR_HOJAS, side_effect=ErpApiUnavailableError("x")):
-            resp = self.client.post("/panel/control/recepcion/", {"codigo": NUM})
+            resp = self.client.post("/panel/control/escanear/", {"codigo": NUM}, follow=True)
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "El ERP no esta disponible")
         self.assertEqual(HojaRuta.objects.count(), 0)
@@ -260,7 +265,7 @@ class RecepcionVistaErpTests(TestCase):
     def test_entradas_peligrosas_no_llegan_al_erp(self):
         with mock.patch(BUSCAR_HOJAS) as m, mock.patch(URLOPEN) as urlopen:
             for codigo in ("1'; DROP TABLE x;--", "' OR 1=1 --", "00009-00028315' OR '1'='1"):
-                resp = self.client.post("/panel/control/recepcion/", {"codigo": codigo})
+                resp = self.client.post("/panel/control/escanear/", {"codigo": codigo}, follow=True)
                 self.assertEqual(resp.status_code, 200)
         m.assert_not_called()
         urlopen.assert_not_called()
@@ -269,6 +274,12 @@ class RecepcionVistaErpTests(TestCase):
     def test_limite_de_frecuencia_por_usuario(self):
         with mock.patch(BUSCAR_HOJAS, return_value=[]) as m:
             for _ in range(3):
-                resp = self.client.post("/panel/control/recepcion/", {"codigo": NUM})
+                resp = self.client.post("/panel/control/escanear/", {"codigo": NUM}, follow=True)
         self.assertEqual(m.call_count, 2)
         self.assertContains(resp, "Demasiadas busquedas")
+
+    def test_importar_remito_no_marca_pero_recibir_si(self):
+        with mock.patch(BUSCAR_HOJAS, return_value=[fila_remito()]), mock.patch(BUSCAR_HOJA, return_value=hoja_erp_filas()):
+            res = importar_remito_desde_erp(self.empresa, self.user, numero=NUM)
+        self.assertFalse(res.creada)
+        self.assertIsNone(Remito.objects.get(pk=res.remito.pk).recepcion_fisica_at)

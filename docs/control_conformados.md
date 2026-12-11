@@ -4,7 +4,7 @@ Seguimiento de si cada remito volvio conformado. Todos los remitos existen desde
 
 ## Fisico vs digital (independientes)
 
-- **Fisico**: el remito original volvio al deposito y alguien lo marco como recibido. Se guarda en `Remito.recepcion_fisica_at`, `recepcion_fisica_por` (usuario logueado) y `recepcion_fisica_obs`.
+- **Fisico (en la UI: "Salida" / "Salio")**: el primer escaneo del remito marca su SALIDA del deposito. Los campos y endpoints conservan el nombre `recepcion_fisica_*` (no se renombraron; solo cambian las etiquetas). Se guarda en `Remito.recepcion_fisica_at`, `recepcion_fisica_por` (usuario logueado) y `recepcion_fisica_obs`.
 - **Digital**: existe `Evidencia` subida por el portal o la app. Estado mostrado = evidencia mas relevante del remito: validada > pendiente de revision > observada > rechazada; sin evidencia si no hay ninguna.
 - No hay conformado automatico: marcar uno nunca cambia el otro. Subir evidencia no marca recepcion fisica y viceversa.
 - No existe el concepto "puesto": quien lo hizo es el usuario logueado. Sucursal y deposito salen del ERP (`HojaRuta.sucursal`, `HojaRuta.deposito`), no se tipean.
@@ -24,40 +24,53 @@ Seguimiento de si cada remito volvio conformado. Todos los remitos existen desde
 
 | Accion | Quien |
 | --- | --- |
-| Marcar recepcion fisica (`/panel/control/recepcion/`) | `RoleDefinition.can_recepcion_fisica` (Deposito y Jefe por defecto) |
+| Escanear y marcar la salida (barra de la bandeja `/panel/control/`) y editar la fecha posible de entrega | `RoleDefinition.can_recepcion_fisica` (Deposito y Jefe por defecto) |
+| Ver todos los remitos de la bandeja y filtrar por usuario que escaneo | Jefe (`can_ver_torre`), superusuario y auditores sin permiso de escaneo; el resto (deposito, etc.) ve solo lo que escaneo el mismo + el remito recien escaneado/importado en su sesion |
 | Ver la bandeja (`/panel/control/`) | `can_recepcion_fisica` o `can_audit_remitos` / `can_review_evidence` |
 | Ver el conformado digital (solo lectura) | auditoria o `can_recepcion_fisica`; no habilita validar ni auditar |
-| Ver la Torre de control (`/panel/control/torre/`) y exportarla | `RoleDefinition.can_ver_torre` (solo Jefe por defecto, migracion `0016`) o superusuario |
+| Ver la Torre de control (`/panel/control/torre/`) y exportarla | `RoleDefinition.can_ver_torre` (SOLO el rol `jefe`: la migracion `0018` pone el flag en False al resto y `can_ver_torre` exige ademas `rol == "jefe"`) o superusuario. Todas las vistas de la Torre (incluidas completar-erp, estado, cancelar, reanudar y exportar) rechazan a los demas y la tarjeta del panel no se muestra |
 | Completar sucursal/deposito/nota de venta desde el ERP (boton en la Torre) | `can_completar_datos_erp` = `can_ver_torre` |
 | Exportar la bandeja a Excel (`/panel/control/exportar/`) | igual que ver la bandeja |
 | Revertir una recepcion | solo Jefe (`can_recepcion_fisica` + `can_review_evidence`) o superusuario; motivo obligatorio |
 
 Todo se limita a la empresa activa de la sesion; un remito de otra empresa no se encuentra ni se puede marcar.
 
-## Flujo del operador (Deposito)
+## Flujo del operador (Deposito) — escaneo en la bandeja
 
-1. Panel > "Recepcion fisica". El campo ya tiene foco.
-2. Escanear el remito con pistola (Enter) o escribir el numero (`00009-00022221`, se auto-formatea), o usar el boton de camara para leer el QR (OID del remito).
-3. Si existe: queda marcado como recibido y se muestra una tarjeta con hoja, cliente, direccion, estado digital y dias. Si ya estaba recibido, se muestra quien y cuando, sin duplicar ni generar otro evento.
-4. Si el remito no esta cargado en la empresa, se busca en el ERP (tenant de `Empresa.erp_identifier`) y, si pertenece a una hoja de ruta, se importa esa hoja (origen "importacion automatica al escanear") y se marca el remito como recibido, todo en un paso. La pantalla avisa "Se importo la hoja ER... automaticamente desde el ERP". Reglas:
+`/panel/control/recepcion/` ya no existe como pantalla (queda un redirect a `/panel/control/` para no romper links). El escaneo vive arriba de la bandeja; solo lector (pistola), sin camara.
+
+1. Bandeja `/panel/control/`: la barra "Escanear remito (salida)" tiene el foco siempre (se recupera al hacer click fuera de otros campos). Autoformato del numero manual (`00009-00022221`); el lector envia Enter.
+2. El escaneo (`POST /panel/control/escanear/`) ubica el remito (numero o QR con OID) y redirige a la bandeja FILTRADA a ese remito (`?remito=<id>`), con una tarjeta de confirmacion: cliente, direccion, hoja, despacho, sucursal/deposito y tipo de transporte (Propio/Tercero), mas el campo **Fecha posible de entrega** (obligatorio; atajos Hoy/Manana/+2/+3). Escanear NO marca nada.
+3. Con Enter en la fecha se confirma (`POST /panel/control/remitos/<id>/recibir/`): el PRIMER escaneo siempre marca la salida (`recepcion_fisica_*`), guarda la fecha y crea los eventos `recepcion_fisica` y `fecha_entrega`. Sin fecha no se marca.
+4. Si el remito ya estaba marcado: NO se vuelve a marcar y se muestra "Ya fue marcado (fecha, usuario)"; la fecha tampoco se toca.
+5. Tras confirmar, si la hoja queda incompleta se avisa "Escaneaste N remitos de la hoja X pero hay M sin marcar salida" con los numeros faltantes y un link a filtrar esa hoja (`?hoja=X&fisico=pendientes`; el usuario comun ve los faltantes de una hoja donde ya marco algo).
+6. Si el remito no esta cargado en la empresa, el escaneo busca en el ERP (tenant de `Empresa.erp_identifier`) e IMPORTA la hoja de ruta COMPLETA (origen "importacion automatica al escanear"); importar NO marca la salida de ningun remito (`importar_remito_desde_erp`). Despues se muestra el remito para confirmar. Reglas:
    - Entrada: numero fiscal (`00009-00028315`) u OID del remito (QR); se validan con regex estrictas antes de armar el SQL.
    - Si el remito figura en varias hojas se usa la mas reciente no anulada y se avisa.
-   - Remito sin hoja en el ERP (retiro por sucursal): mensaje claro, no se registra (fuera de esta etapa).
-   - Hoja anulada en el ERP (`Estado = 3`) o en el sistema: no se importa. Hoja ya CERRADA en el sistema: no se reimporta ni se reabre; el operador debe consultar con un jefe. Hoja existente y abierta: se actualiza para traer el remito faltante.
-   - La consulta al ERP va fuera de la transaccion; importacion y marca de recepcion son una sola transaccion (sin recepciones a medias). Errores del ERP (caido, credenciales, etc.) se muestran amigables, nunca como 500.
+   - Remito sin hoja en el ERP (retiro por sucursal): mensaje claro, no se registra.
+   - Hoja anulada en el ERP (`Estado = 3`) o en el sistema: no se importa. Hoja ya CERRADA en el sistema: no se reimporta ni se reabre; consultar con un jefe. Hoja existente y abierta: se actualiza para traer el remito faltante.
+   - La consulta al ERP va fuera de la transaccion; la importacion es una sola transaccion. Errores del ERP se muestran amigables (mensajes), nunca como 500.
    - Limite de frecuencia por usuario: `ERP_LOOKUP_RATE_LIMIT_COUNT` (20) por `ERP_LOOKUP_RATE_LIMIT_WINDOW_SECONDS` (60); solo cuenta las busquedas al ERP.
    - Sin `erp_identifier` en la empresa: mensaje "Importa primero su hoja de ruta".
-5. Cada marca crea un `EventoTrazabilidad` (`recepcion_fisica`); una importacion automatica crea ademas los eventos `importacion` de la hoja y de cada remito (detalle con el usuario y el remito escaneado).
+7. Cada marca crea un `EventoTrazabilidad` (`recepcion_fisica`, etiqueta "Salida fisica"); la importacion crea los eventos `importacion` de la hoja y de cada remito.
+
+### Fecha posible de entrega
+
+`Remito.fecha_posible_entrega` (DateField null, migracion `0018`). Obligatoria al confirmar la salida por escaneo; editable despues en la bandeja (columna "Fecha posible entrega" > Editar) y en el detalle del remito (`POST /panel/control/remitos/<id>/fecha-entrega/`). CADA alta o cambio crea un `EventoTrazabilidad` tipo `fecha_entrega` con detalle `usuario: anterior -> nueva` ("sin fecha" cuando no habia), visible en la cronologia. Sin cambios no se crea evento. La bandeja filtra por rango (`entrega_desde` / `entrega_hasta`).
+
+### Visibilidad
+
+Un usuario comun solo ve en la bandeja (y en su Excel) los remitos que el escaneo (`recepcion_fisica_por = el`) mas los escaneados/importados en su sesion (para poder confirmarlos); solo puede marcar/editar esos. Entra viendo "Todos" en vez de "Sin salida". Los jefes/superusuarios ven todo y tienen el select "Escaneo" (usuario que marco la salida).
 
 ## Flujo del jefe
 
-1. Bandeja: por defecto "pendientes de recepcion"; filtros por fisico, digital, alerta, sucursal y texto (remito, nota de venta, cliente, HDR y chofer; el chofer solo se busca en hojas de transporte propio). "Exportar Excel" baja los remitos con los mismos filtros activos (HDR, remito, cliente, sucursal, deposito, tipo y empresa de transporte (chofer y vehiculo solo si es propio), nota de venta, despacho, fecha limite, recepcion fisica y usuario, estado digital, alerta, dias, observaciones), sin limite de filas.
+1. Bandeja: por defecto "sin salida"; filtros por salida, digital, alerta, sucursal, tipo de transporte (Propio/Tercero), transporte de terceros (nombre), cliente (contiene), rango de fecha posible de entrega, usuario que escaneo (solo jefes) y texto (remito, nota de venta, cliente, HDR y chofer; el chofer solo se busca en hojas de transporte propio). "Exportar Excel" baja los remitos con los mismos filtros activos (HDR, remito, cliente, sucursal, deposito, tipo y empresa de transporte (chofer y vehiculo solo si es propio), nota de venta, despacho, fecha limite, recepcion fisica y usuario, estado digital, alerta, dias, observaciones), sin limite de filas.
 2. "Ver conformado" abre la evidencia mas relevante; el auditor tambien tiene "Detalle".
-3. "Revertir recepcion" (con motivo) deja el remito pendiente y crea el evento `reversion_recepcion`.
+3. "Revertir salida" (con motivo) deja el remito sin salida y crea el evento `reversion_recepcion`.
 
 ## Torre de control (`/panel/control/torre/`)
 
-Pantalla para jefatura (`can_ver_torre`), siempre de la empresa activa. Todo se calcula con agregaciones en base de datos (`tracking/services/torre_control.py`), no recorriendo remitos.
+Pantalla EXCLUSIVA de jefes y superusuarios (`can_ver_torre`; el rol `jefe`), siempre de la empresa activa. Todo se calcula con agregaciones en base de datos (`tracking/services/torre_control.py`), no recorriendo remitos.
 
 - Filtros: despacho desde/hasta (por defecto ultimos 60 dias; vaciar un campo quita el limite), sucursal, tipo de transporte (propio/terceros) y estado fisico (por defecto todos). Las hojas anuladas se excluyen.
 - KPIs: remitos totales, hojas unicas, pendientes de recepcion fisica, en alerta (SIN CONFORMAR + CONSULTAR), demora promedio (dias transcurridos), y dos porcentajes SEPARADOS: % recibido fisicamente y % con conformado digital validado (fisico y digital no se mezclan).
@@ -104,3 +117,9 @@ python manage.py completar_datos_erp --numero ER0010017635
 ## Fuera de alcance de esta version
 
 Retiros por sucursal sin hoja de ruta (se avisa al escanear) y marcar recepcion desde la app movil.
+
+## Panel (`/panel/`) y detalle del remito
+
+- Filtros del listado de hojas: numero de entrega, **cliente** (hojas con al menos un remito cuyo cliente contiene el texto; subconsulta, no altera los contadores), **tipo de transporte** (solo Propio / Tercero, sobre `HojaRuta.transporte_tipo`) y sucursal. La tabla muestra badge Propio/Tercero (y el transporte de terceros). Los filtros se conservan en paginacion, accesos rapidos de estado y exportacion (querystring unico: `services/querystring.armar_querystring`).
+- Validar evidencias (`/panel/evidencias/`): el link de Validar lleva `next` (URL completa con filtros y pagina) y se vuelve exactamente a ella tras validar o con "Volver"; si la pagina queda vacia cae a la anterior. `next` se valida (mismo host).
+- Detalle del remito (`/panel/auditoria/remitos/<id>/`): muestra los datos guardados de la importacion (remito: numero, uid, cliente, subcliente, direccion, observacion, nota de venta, fecha, estado; salida fisica: fecha, usuario, observacion, fecha posible de entrega con edicion; hoja: nro, fecha, estado, empresa, tipo y nombre de transporte, flete, chofer, acompanante, sucursal, deposito). No consulta el ERP.

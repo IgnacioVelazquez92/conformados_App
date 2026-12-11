@@ -1,5 +1,7 @@
 from django.urls import path
 
+from django.views.generic import RedirectView
+
 from . import views, views_control
 
 urlpatterns = [
@@ -26,7 +28,10 @@ urlpatterns = [
     path("panel/control/torre/completar-erp/cancelar/", views_control.control_torre_completar_erp_cancelar, name="panel-control-torre-completar-erp-cancelar"),
     path("panel/control/torre/completar-erp/reanudar/", views_control.control_torre_completar_erp_reanudar, name="panel-control-torre-completar-erp-reanudar"),
     path("panel/control/torre/exportar/", views_control.control_torre_exportar, name="panel-control-torre-exportar"),
-    path("panel/control/recepcion/", views_control.control_recepcion, name="panel-control-recepcion"),
+    # Ruta retirada: el escaneo vive en la bandeja. Se mantiene el redireccion para no romper links/favoritos.
+    path("panel/control/recepcion/", RedirectView.as_view(pattern_name="panel-control-conformados"), name="panel-control-recepcion"),
+    path("panel/control/escanear/", views_control.control_escanear, name="panel-control-escanear"),
+    path("panel/control/remitos/<int:remito_id>/fecha-entrega/", views_control.control_fecha_entrega, name="panel-control-fecha-entrega"),
     path("panel/control/remitos/<int:remito_id>/recibir/", views_control.control_recepcion_marcar, name="panel-control-recibir"),
     path("panel/control/remitos/<int:remito_id>/revertir/", views_control.control_recepcion_revertir, name="panel-control-revertir"),
     path("panel/importar/pdf/", views.panel_importar_pdf, name="panel-importar-pdf"),
