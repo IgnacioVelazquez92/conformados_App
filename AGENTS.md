@@ -628,10 +628,13 @@ Si se rechaza, debe registrar motivo.
 ## 📦 Control de conformados (vigente)
 
 - La bandeja `/panel/control/` incluye el escaneo (solo lector, sin cámara). `/panel/control/recepcion/` solo redirige a la bandeja.
-- El primer escaneo de un remito marca su **salida** (campos `recepcion_fisica_*`, etiquetas "Salida"); si ya fue marcado no se vuelve a marcar y se avisa quién y cuándo.
-- Si el remito no está cargado, el escaneo importa la hoja completa desde el ERP (`importar_remito_desde_erp`); importar nunca marca la salida de ningún remito.
-- `Remito.fecha_posible_entrega` es obligatoria al confirmar la salida; cada alta o cambio crea `EventoTrazabilidad` tipo `fecha_entrega` (`usuario: anterior → nueva`).
-- Usuarios comunes (depósito) ven en la bandeja solo los remitos que ellos escanearon; jefes y superusuarios ven todos. La Torre de control es solo para el rol `jefe` y superusuarios.
+- Dos etapas: **salida** (primer escaneo, campos `salida_at/salida_por/salida_obs`, exige `fecha_posible_entrega`) y **recepción del conformado** (segundo escaneo, cuando vuelve firmado, campos `recepcion_fisica_*`). Con ambas, el escaneo solo avisa quién y cuándo, sin re-marcar.
+- Las alertas SIN CONFORMAR / CONSULTAR / En plazo dependen SOLO de `recepcion_fisica_*`; la salida no las apaga.
+- Si el remito no está cargado, el escaneo importa la hoja completa desde el ERP (`importar_remito_desde_erp`); importar nunca marca nada.
+- Cada alta o cambio de `Remito.fecha_posible_entrega` crea `EventoTrazabilidad` tipo `fecha_entrega` (`usuario: anterior → nueva`); salida y recepción y sus reversiones (solo jefes, con motivo) también crean evento.
+- Renglón amarillo/rojo en la bandeja: sin recepción y fecha posible de entrega − hoy ≤ 1 día (regla `calcular_entrega`).
+- Usuarios comunes (depósito) ven solo los remitos con `salida_por` o `recepcion_fisica_por` = ellos; jefes y superusuarios ven todos. La Torre de control es solo para el rol `jefe` y superusuarios.
+- `python manage.py reclasificar_salidas --desde YYYY-MM-DD [--dry-run]` mueve a salida los remitos marcados con el flujo de una etapa.
 - Detalle en `docs/control_conformados.md` y `docs/estructura.md`.
 
 ---

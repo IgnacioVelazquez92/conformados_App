@@ -36,12 +36,14 @@
                 </div>
                 <div class="card border-0 bg-light">
                     <div class="card-body">
-                        <h2 class="h6 card-title mb-3">Salida fisica y entrega</h2>
+                        <h2 class="h6 card-title mb-3">Salida, conformado y entrega</h2>
                         <dl class="row small mb-0">
                             <dt class="col-5">Salida</dt>
-                            <dd class="col-7">{% if remito.recepcion_fisica_at %}<span class="badge text-bg-success">Salio</span> {{ remito.recepcion_fisica_at|date:"d/m/Y H:i" }}{% else %}<span class="badge text-bg-secondary">Sin salida</span>{% endif %}</dd>
-                            <dt class="col-5">Marcada por</dt><dd class="col-7">{{ remito.recepcion_fisica_por.username|default:"-" }}</dd>
-                            <dt class="col-5">Observacion</dt><dd class="col-7">{{ remito.recepcion_fisica_obs|default:"-" }}</dd>
+                            <dd class="col-7">{% if remito.salida_at %}<span class="badge text-bg-success">Salio</span> {{ remito.salida_at|date:"d/m/Y H:i" }} · {{ remito.salida_por.username|default:"-" }}{% else %}<span class="badge text-bg-secondary">Sin salida</span>{% endif %}</dd>
+                            <dt class="col-5">Obs. salida</dt><dd class="col-7">{{ remito.salida_obs|default:"-" }}</dd>
+                            <dt class="col-5">Recepcion del conformado</dt>
+                            <dd class="col-7">{% if remito.recepcion_fisica_at %}<span class="badge text-bg-success">Recibido</span> {{ remito.recepcion_fisica_at|date:"d/m/Y H:i" }} · {{ remito.recepcion_fisica_por.username|default:"-" }}{% else %}<span class="badge text-bg-secondary">Pendiente</span>{% endif %}</dd>
+                            <dt class="col-5">Obs. recepcion</dt><dd class="col-7">{{ remito.recepcion_fisica_obs|default:"-" }}</dd>
                             <dt class="col-5">Fecha posible de entrega</dt><dd class="col-7">{{ remito.fecha_posible_entrega|date:"d/m/Y"|default:"-" }}</dd>
                         </dl>
                         {% if puede_editar_fecha %}

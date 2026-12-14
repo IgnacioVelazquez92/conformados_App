@@ -210,7 +210,7 @@ Define entidades del dominio de trazabilidad y conformados.
 - `Empresa.dias_vencimiento_conformado` / `Empresa.dias_aviso_consulta`: parametros (admin de Django, default 2 y 2) del Control de conformados: dias desde el despacho hasta la fecha limite y dias de anticipacion para el aviso CONSULTAR.
 - `HojaRuta`: hoja importada desde ERP, identificada por `empresa + oid`. `sucursal` y `deposito` (texto, opcionales) vienen de la API del ERP (sucursal de la hoja y deposito de origen mas frecuente); PDF/CSV no los pisan.
 - `Remito.nota_venta` (texto max 50, opcional): nota de venta del ERP (`NotaVenta.Numero`); solo la trae la API del ERP y PDF/CSV no la pisan con vacio (migracion `0015`).
-- `Remito`: documento asociado a una hoja; guarda empresa para consultas y auditoria segmentadas. `recepcion_fisica_at`, `recepcion_fisica_por` (FK User) y `recepcion_fisica_obs` registran el conformado FISICO vigente (en la UI es la "Salida" del remito; nombres de campo sin renombrar), y `fecha_posible_entrega` (DateField null, migracion `0018`) guarda la fecha posible de entrega (la historia completa esta en `EventoTrazabilidad`); es independiente de `Evidencia` (conformado digital).
+- `Remito`: documento asociado a una hoja; guarda empresa para consultas y auditoria segmentadas. `recepcion_fisica_at`, `recepcion_fisica_por` (FK User) y `recepcion_fisica_obs` registran el conformado FISICO vigente (RECEPCION del conformado, 2.º escaneo; unico que apaga las alertas), `salida_at` / `salida_por` (FK User) / `salida_obs` (SALIDA, 1.er escaneo; migracion `0019`) y `fecha_posible_entrega` (DateField null, migracion `0018`) (la historia completa esta en `EventoTrazabilidad`); es independiente de `Evidencia` (conformado digital).
 - `Evidencia`: archivo de conformado asociado a empresa, hoja, remito y canal.
 - `IntentoEntrega`: registra no entregados asociado a empresa, hoja, remito y canal.
 - `IntentoAccesoPortal`: audita intentos invalidos o inexistentes, con empresa cuando el link publico la identifica.
@@ -431,7 +431,7 @@ Reglas y operaciones del Control de conformados (fisico vs digital). Reglas pura
 - `FiltrosControl.desde_querydict(data, fisico_default=...)`: normaliza los filtros GET (fisico, digital, alerta, sucursal, q, transporte (grupo), transportista (nombre de terceros), cliente, usuario, entrega_desde/entrega_hasta, hoja, remito) con valores seguros. `desde` y `hasta` solo los usa la Torre.
 - `remitos_de_control(..., solo_de_usuario, ids_visibles)`: acota la bandeja a lo escaneado por el usuario mas los ids visibles de la sesion (excepcion: filtro por una hoja donde ya marco algo).
 - `transportistas_de_empresa(...)`, `usuarios_que_marcaron(...)`: opciones de los selects de transporte de terceros y usuario.
-- `resumen_hoja_salida(hoja, user)`: remitos marcados por el usuario y numeros que siguen sin salida (aviso de hoja incompleta).
+- `resumen_hoja_salida(hoja, user)`: remitos con salida marcada por el usuario (`salida_at`) y numeros que siguen sin salida (aviso de hoja incompleta).
 - `registrar_fecha_posible_entrega(remito, user, fecha)`: guarda la fecha y crea el evento `fecha_entrega` con `usuario: anterior -> nueva`; no hace nada si no cambia.
 - `q_transporte(grupo, prefijo="hoja_ruta__")`: con `prefijo=""` se aplica sobre HojaRuta (filtro Tipo de transporte del panel).
 - `GRUPO_TRANSPORTE`, `q_transporte(grupo)`, `TRANSPORTE_*`: categoria Propio/Terceros/Sin dato segun `HojaRuta.transporte_tipo` (anotacion y condicion SQL equivalentes).
@@ -442,7 +442,11 @@ Reglas y operaciones del Control de conformados (fisico vs digital). Reglas pura
 - `sucursales_de_empresa(empresa)`: sucursales distintas para el filtro.
 - `armar_fila(remito, empresa, hoy)`: datos de presentacion (limite, alerta, dias, digital).
 - `buscar_remito_en_empresa(empresa, numero|remito_uid)`: busca solo en la empresa; prefiere pendiente y hoja mas reciente.
-- `marcar_recepcion_fisica(remito, user, observacion, fecha_posible_entrega=None)`: marca la SALIDA; idempotente (UPDATE condicional), crea evento `recepcion_fisica` solo la primera vez (y, si se pasa fecha, `registrar_fecha_posible_entrega`); si ya estaba marcado no toca nada; no toca la Evidencia.
+- `marcar_salida(remito, user, fecha_posible_entrega, observacion)`: ETAPA 1; idempotente, evento `salida` + `registrar_fecha_posible_entrega`; no toca la recepcion ni las alertas.
+- `revertir_salida(remito, user, motivo)`: solo jefatura (lo valida la vista); motivo obligatorio, exige no tener recepcion; evento `reversion_salida`.
+- `marcar_recepcion_fisica(remito, user, observacion)`: ETAPA 2 (recepcion del conformado); idempotente (UPDATE condicional), evento `recepcion_fisica` solo la primera vez; no toca la Evidencia.
+- `calcular_entrega(fecha_posible, recibido, hoy)` / `q_entrega_proxima(hoy)`: regla pura (y su SQL) del resaltado amarillo/rojo por fecha posible de entrega (≤ 1 dia, sin recepcion).
+- `BANDEJA_ESTADO_FILTROS`: estados de la bandeja (pendientes, sin salida, en calle, recibido, todos); la Torre sigue con `FISICO_FILTROS`. `armar_fila` agrega `salio`, `etapa` (salida/recepcion/completo) y `entrega`.
 - `revertir_recepcion_fisica(remito, user, motivo)`: limpia la recepcion; exige motivo; evento `reversion_recepcion`.
 
 ## tracking/services/tarea_completar_erp.py
@@ -499,9 +503,11 @@ Vistas delgadas de Control de conformados (rutas bajo `/panel/control/`).
 - `control_torre(...)` / `control_torre_exportar(...)`: Torre de control y su exportacion; exigen `can_ver_torre` (via `_empresa_para_torre`).
 - `_importar_desde_erp(...)`: si el remito no esta cargado, aplica el limite de frecuencia por usuario y llama a `importar_remito_desde_erp` (sin marcar); informa por `messages`.
 - `control_escanear(...)`: POST del lector; interpreta el codigo (`_resolver_codigo`, reutiliza `_extract_remito_oid_from_qr` y `_format_manual_remito` de `views.py`), ubica o importa el remito, lo recuerda en la sesion (`_recordar_escaneo`) y redirige a la bandeja filtrada. No marca.
-- `control_recepcion_marcar(...)`: POST, confirma la salida (exige `fecha_posible_entrega`; no re-marca si ya estaba marcado; redirige con el aviso de hoja incompleta). Solo opera remitos visibles para el usuario (`_remito_visible`).
+- `control_salida_marcar(...)`: POST ETAPA 1, confirma la SALIDA (exige `fecha_posible_entrega`; no re-marca; redirige con el aviso de hoja incompleta).
+- `control_recepcion_marcar(...)`: POST ETAPA 2, confirma la RECEPCION del conformado (sin fecha; no re-marca). Ambas solo operan remitos visibles para el usuario (`_remito_visible`, via `_remito_para_marcar`).
+- `control_salida_revertir(...)`: POST solo jefatura, revierte la salida (motivo obligatorio).
 - `control_fecha_entrega(...)`: POST, edita la fecha posible de entrega (evento `fecha_entrega`; `next` validado).
-- `control_recepcion_revertir(...)`: POST, solo jefatura, motivo obligatorio.
+- `control_recepcion_revertir(...)`: POST, solo jefatura, revierte la recepcion (motivo obligatorio); ambas usan `_revertir`.
 - `/panel/control/recepcion/` es un `RedirectView` a la bandeja (ya no hay pantalla ni vista `control_recepcion`).
 
 ## tracking/views.py
@@ -527,7 +533,7 @@ Vistas HTTP iniciales para panel y portales publicos.
 - `panel_auditoria_hr_no_cargadas(...)`: lista intentos de acceso a hojas de ruta no cargadas, con filtros por fecha, canal e identificador.
 - `panel_auditoria_remitos(...)`: lista transversal de remitos de las empresas permitidas con filtros de estado, conformado y sucursal.
 - `_sucursal_param(...)` / `_sucursales_opciones(...)`: leen el filtro `sucursal` del GET y listan las sucursales de la empresa activa (reutilizan `sucursales_de_empresa`); los usan panel, dashboard, evidencias, auditoria de remitos y `panel_exportar_excel`.
-- `panel_auditoria_remito_detalle(...)`: muestra datos guardados del remito y de su hoja (sin consultar el ERP), salida fisica/fecha posible de entrega (editable con `can_recepcion_fisica`), cronologia de eventos, evidencias e intentos de un remito.
+- `panel_auditoria_remito_detalle(...)`: muestra datos guardados del remito y de su hoja (sin consultar el ERP), salida, recepcion del conformado y fecha posible de entrega (editable con `can_recepcion_fisica`), cronologia de eventos, evidencias e intentos de un remito.
 - `conformados_portal(...)`: valida acceso publico por `{empresa_slug}-{canal}` + oid y registra intentos a oids invalidos o inexistentes.
 - `conformados_portal(...)`: rechaza rutas antiguas como `/conformados/logistica/{oid}/` para evitar mezclar errores de formato con hojas no importadas.
 - `panel_importar_pdf(...)`: exige empresa autorizada, recibe el PDF, llama al servicio de importacion y redirige al panel.
@@ -590,6 +596,7 @@ Define endpoints iniciales del modulo tracking.
 - `panel/auditoria/remitos/<id>/`: detalle del remito con linea de tiempo y evidencias historicas.
 - `panel/control/`: bandeja Control de conformados (`views_control.control_conformados`).
 - `panel/control/recepcion/`: redirect a la bandeja (ruta retirada).
+- `panel/control/remitos/<id>/salida/` (`panel-control-salida`) y `.../revertir-salida/` (`panel-control-revertir-salida`): etapa 1 y su reversion.
 - `panel/control/escanear/` (`panel-control-escanear`) y `panel/control/remitos/<id>/fecha-entrega/` (`panel-control-fecha-entrega`): escaneo POST y edicion de la fecha posible de entrega.
 - `panel/control/torre/completar-erp/`: POST que inicia el completado en segundo plano (`views_control.control_torre_completar_erp`).
 - `panel/control/torre/completar-erp/estado/`: GET JSON de progreso (`control_torre_completar_erp_estado`).
@@ -662,6 +669,14 @@ Migracion fundacional multiempresa.
 
 Agrega `Remito.nota_venta`.
 
+## tracking/migrations/0019_salida_y_recepcion_separadas.py
+
+Agrega `Remito.salida_at/salida_por/salida_obs` y los tipos de evento `salida` y `reversion_salida`; restaura las etiquetas "Recepcion fisica" / "Reversion de recepcion fisica".
+
+## tracking/management/commands/reclasificar_salidas.py
+
+Comando `reclasificar_salidas --desde YYYY-MM-DD [--dry-run] [--empresa slug]`: mueve `recepcion_fisica_*` a `salida_*` de los remitos marcados con el flujo de una etapa (con `fecha_posible_entrega`), con evento `salida`. Ver `docs/control_conformados.md`.
+
 ## tracking/migrations/0018_salida_fecha_entrega_torre_jefe.py
 
 Agrega `Remito.fecha_posible_entrega`, el tipo de evento `fecha_entrega` (y renombra las etiquetas a "Salida fisica") y deja `can_ver_torre` solo en el rol `jefe` (RunPython).
@@ -690,7 +705,7 @@ Migracion de permiso granular para auditoria.
 Template del panel operativo interno.
 
 - agrupa accesos operativos a importacion PDF, importacion desde ERP, evidencias, auditoria de remitos, HR no cargadas y usuarios.
-- accesos "Control de conformados", "Escanear salida" (lleva a la bandeja) y "Torre de control" (esta ultima solo con `can_ver_torre`).
+- accesos "Control de conformados", "Escanear remitos" (lleva a la bandeja) y "Torre de control" (esta ultima solo con `can_ver_torre`).
 - mantiene tabla de hojas de ruta paginada de a 20, con busqueda por numero de entrega y accesos rapidos a todas/abiertas/cerradas.
 - muestra empresa en el listado y enlaza detalle/cierre por `empresa_slug + oid`.
 - filtra tambien por sucursal (select con las sucursales de la empresa activa), cliente (texto) y tipo de transporte (Propio/Tercero), conservados en paginacion, accesos rapidos y exportacion; columna Transporte con badge Propio/Tercero.
@@ -774,7 +789,7 @@ Template para confirmar el cierre operativo de una hoja con alerta cuando existe
 
 ## templates/tracking/control_conformados.html
 
-Bandeja Bootstrap (mobile-first, tabla responsive) de Control de conformados con barra de escaneo (input siempre enfocado para el lector, autoformato 00009-00022221; JS minimo inline), tarjeta de confirmacion del remito escaneado (cliente, direccion, hoja, transporte, fecha posible de entrega obligatoria con atajos; o aviso "Ya fue marcado"), aviso de hoja incompleta, filtros (texto, cliente, salida, digital, alerta, sucursal, tipo de transporte, transporte de terceros, rango de fecha posible de entrega y, solo jefes, usuario que escaneo) y columnas HDR/remito/cliente/sucursal-deposito/transporte/chofer-vehiculo/despacho/limite/fecha posible entrega (editable)/salida/digital/alerta/dias. Incluye `_control_acciones.html` y `_control_badges.html`. Reemplaza al antiguo `control_recepcion.html` (eliminado, junto con el codigo de camara).
+Bandeja Bootstrap (mobile-first, tabla responsive) de Control de conformados con barra de escaneo (input siempre enfocado para el lector, autoformato 00009-00022221; JS minimo inline), tarjeta de confirmacion del remito escaneado (cliente, direccion, hoja, transporte, fecha posible de entrega obligatoria con atajos; o aviso "Ya fue marcado"), aviso de hoja incompleta, renglones amarillo/rojo por fecha posible de entrega con leyenda, filtros (texto, cliente, estado (sin salida/en calle/recibido), entrega proxima, digital, alerta, sucursal, tipo de transporte, transporte de terceros, rango de fecha posible de entrega y, solo jefes, usuario que escaneo) y columnas HDR/remito/cliente/sucursal-deposito/transporte/chofer-vehiculo/despacho/limite/fecha posible entrega (editable, con badge de entrega)/salida/recepcion del conformado/digital/alerta/dias. Incluye `_control_acciones.html` y `_control_badges.html`. Reemplaza al antiguo `control_recepcion.html` (eliminado, junto con el codigo de camara).
 
 ## templates/tracking/_control_acciones.html
 

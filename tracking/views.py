@@ -422,6 +422,8 @@ def _timeline_badge_class(tipo: str) -> str:
         EventoTrazabilidad.Tipo.RECEPCION_FISICA: "bg-success",
         EventoTrazabilidad.Tipo.REVERSION_RECEPCION: "bg-warning text-dark",
         EventoTrazabilidad.Tipo.FECHA_ENTREGA: "bg-info text-dark",
+        EventoTrazabilidad.Tipo.SALIDA: "bg-primary",
+        EventoTrazabilidad.Tipo.REVERSION_SALIDA: "bg-warning text-dark",
     }.get(tipo, "bg-secondary")
 
 

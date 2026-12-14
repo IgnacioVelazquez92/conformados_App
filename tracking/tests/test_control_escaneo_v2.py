@@ -1,7 +1,7 @@
 """Control de conformados v2: escaneo en la bandeja, alcance por usuario, fecha posible de entrega, filtros,
 Torre solo para jefes, filtros del panel y retorno de la validacion de evidencias."""
 
-from datetime import date
+from datetime import date, timedelta
 
 from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase
@@ -12,6 +12,7 @@ from tracking.services.control_conformados import (
     FISICO_TODOS,
     FiltrosControl,
     marcar_recepcion_fisica,
+    marcar_salida,
     registrar_fecha_posible_entrega,
     remitos_de_control,
     resumen_hoja_salida,
@@ -97,7 +98,7 @@ class AlcanceYFechaTests(BaseV2):
             self.assertContains(resp, texto)
 
     def test_resumen_hoja_lista_faltantes(self):
-        marcar_recepcion_fisica(remito=self.r1, user=self.dep)
+        marcar_salida(remito=self.r1, user=self.dep, fecha_posible_entrega=date(2026, 12, 20))
         res = resumen_hoja_salida(self.hoja, self.dep)
         self.assertEqual((res["escaneados"], res["faltantes"]), (1, ["00009-00000002", "00009-00000003"]))
 
@@ -105,14 +106,14 @@ class AlcanceYFechaTests(BaseV2):
         self.client.force_login(self.dep)
         self.client.post("/panel/control/escanear/", {"codigo": "00009-00000001"})
         resp = self.client.post(
-            f"/panel/control/remitos/{self.r1.id}/recibir/", {"fecha_posible_entrega": "2026-12-20"}, follow=True
+            f"/panel/control/remitos/{self.r1.id}/salida/", {"fecha_posible_entrega": "2026-12-20"}, follow=True
         )
         aviso = resp.context["aviso_hoja"]
         self.assertEqual(aviso["faltantes"], ["00009-00000002", "00009-00000003"])
         self.assertContains(resp, "Escaneaste")
         self.assertContains(resp, "00009-00000002, 00009-00000003")
         # El link de "ver los que faltan" muestra los pendientes de esa hoja aunque no sean suyos.
-        resp = self.client.get("/panel/control/?hoja=ER001&fisico=pendientes")
+        resp = self.client.get("/panel/control/?hoja=ER001&fisico=sin_salida")
         self.assertEqual(resp.context["total"], 2)
 
     def test_eventos_de_fecha_en_cronologia_del_detalle(self):
@@ -253,3 +254,132 @@ class EvidenciasRetornoTests(BaseV2):
             f"/panel/evidencias/{ultima.id}/validar/", {"estado": "validada", "comentario": "", "next": destino}
         )
         self.assertEqual(resp["Location"], "/panel/evidencias/?estado=pendiente_revision&page=1")
+
+
+from django.core.management import call_command  # noqa: E402
+from django.utils import timezone  # noqa: E402
+
+from tracking.services.control_conformados import (  # noqa: E402
+    ControlConformadosError,
+    calcular_alerta,
+    calcular_entrega,
+    revertir_recepcion_fisica,
+    revertir_salida,
+)
+
+
+class EntregaPurosTests(SimpleTestCase):
+    HOY = date(2026, 12, 14)
+
+    def nivel(self, fecha, recibido=False):
+        return calcular_entrega(fecha_posible=fecha, recibido=recibido, hoy=self.HOY)
+
+    def test_reglas(self):
+        self.assertEqual(self.nivel(date(2026, 12, 15))["label"], "Entrega mañana")
+        self.assertEqual(self.nivel(date(2026, 12, 14))["label"], "Entrega hoy")
+        self.assertEqual(self.nivel(date(2026, 12, 14))["clase"], "table-warning")
+        v = self.nivel(date(2026, 12, 11))
+        self.assertEqual((v["nivel"], v["clase"], v["label"]), ("vencida", "table-danger", "Entrega vencida hace 3 d"))
+        self.assertEqual(self.nivel(date(2026, 12, 16))["nivel"], "")  # faltan 2 dias
+        self.assertEqual(self.nivel(date(2026, 12, 11), recibido=True)["nivel"], "")  # con conformado no resalta
+        self.assertEqual(self.nivel(None)["nivel"], "")
+
+
+class DosEtapasTests(BaseV2):
+    def test_salida_no_toca_alertas_y_recepcion_si(self):
+        marcar_salida(remito=self.r1, user=self.dep, fecha_posible_entrega=date(2026, 12, 20))
+        self.r1.refresh_from_db()
+        hoy = date(2026, 12, 14)
+        kw = dict(fecha_despacho=date(2026, 12, 1), hoy=hoy, dias_vencimiento=2, dias_aviso=2)
+        self.assertEqual(calcular_alerta(recibido=self.r1.recepcion_fisica_at is not None, **kw), "sin_conformar")
+        marcar_recepcion_fisica(remito=self.r1, user=self.dep)
+        self.r1.refresh_from_db()
+        self.assertEqual(calcular_alerta(recibido=self.r1.recepcion_fisica_at is not None, **kw), "")
+
+    def test_filtros_de_estado_y_entrega_proxima(self):
+        hoy = timezone.localdate()
+        marcar_salida(remito=self.r1, user=self.dep, fecha_posible_entrega=hoy)  # en calle, entrega hoy
+        marcar_salida(remito=self.r2, user=self.dep, fecha_posible_entrega=hoy + timedelta(days=5))
+        marcar_recepcion_fisica(remito=self.r2, user=self.dep)  # recibido
+        def nums(**kw):
+            return sorted(r.numero for r in remitos_de_control(self.empresa, FiltrosControl(**kw), hoy=hoy))
+        self.assertEqual(nums(fisico="sin_salida"), ["00009-00000003"])
+        self.assertEqual(nums(fisico="en_calle"), ["00009-00000001"])
+        self.assertEqual(nums(fisico="recibidos"), ["00009-00000002"])
+        self.assertEqual(nums(fisico="todos"), ["00009-00000001", "00009-00000002", "00009-00000003"])
+        self.assertEqual(nums(fisico="todos", entrega="proxima"), ["00009-00000001"])
+        self.assertEqual(nums(fisico="todos", usuario=self.dep.pk), ["00009-00000001", "00009-00000002"])
+
+    def test_fila_resaltada_en_la_bandeja(self):
+        hoy = timezone.localdate()
+        marcar_salida(remito=self.r1, user=self.dep, fecha_posible_entrega=hoy - timedelta(days=2))
+        marcar_salida(remito=self.r2, user=self.dep, fecha_posible_entrega=hoy + timedelta(days=1))
+        self.client.force_login(self.jefe)
+        resp = self.client.get("/panel/control/?fisico=en_calle")
+        self.assertContains(resp, 'class="table-danger"')
+        self.assertContains(resp, 'class="table-warning"')
+        self.assertContains(resp, "Entrega vencida hace 2 d")
+        self.assertContains(resp, "Entrega mañana")
+        resp = self.client.get("/panel/control/?fisico=todos&entrega=proxima")
+        self.assertEqual(resp.context["total"], 2)
+
+    def test_revertir_cada_etapa_solo_con_motivo_y_en_orden(self):
+        marcar_salida(remito=self.r1, user=self.dep, fecha_posible_entrega=date(2026, 12, 20))
+        marcar_recepcion_fisica(remito=self.r1, user=self.dep)
+        with self.assertRaises(ControlConformadosError):
+            revertir_salida(remito=self.r1, user=self.jefe, motivo="x")  # primero la recepcion
+        revertir_recepcion_fisica(remito=self.r1, user=self.jefe, motivo="error")
+        with self.assertRaises(ControlConformadosError):
+            revertir_salida(remito=self.r1, user=self.jefe, motivo="")
+        revertir_salida(remito=self.r1, user=self.jefe, motivo="escaneo equivocado")
+        self.r1.refresh_from_db()
+        self.assertIsNone(self.r1.salida_at)
+        self.assertEqual(EventoTrazabilidad.objects.filter(remito=self.r1, tipo="reversion_salida").count(), 1)
+
+    def test_vistas_de_reversion_solo_jefe(self):
+        marcar_salida(remito=self.r1, user=self.dep, fecha_posible_entrega=date(2026, 12, 20))
+        self.client.force_login(self.dep)
+        self.client.post(f"/panel/control/remitos/{self.r1.id}/revertir-salida/", {"motivo": "x"})
+        self.r1.refresh_from_db()
+        self.assertIsNotNone(self.r1.salida_at)
+        self.client.force_login(self.jefe)
+        self.client.post(f"/panel/control/remitos/{self.r1.id}/revertir-salida/", {"motivo": "x"})
+        self.r1.refresh_from_db()
+        self.assertIsNone(self.r1.salida_at)
+
+    def test_usuario_comun_ve_lo_que_dio_salida_y_detalle_muestra_ambas_etapas(self):
+        marcar_salida(remito=self.r1, user=self.dep, fecha_posible_entrega=date(2026, 12, 20))
+        self.client.force_login(self.dep)
+        self.assertEqual([f["remito"].numero for f in self.client.get("/panel/control/").context["filas"]], ["00009-00000001"])
+        self.client.force_login(self.jefe)
+        resp = self.client.get(f"/panel/auditoria/remitos/{self.r1.id}/")
+        self.assertContains(resp, "Recepcion del conformado")
+        self.assertContains(resp, "Salio")
+
+    def test_excel_y_torre_siguen_la_recepcion(self):
+        marcar_salida(remito=self.r1, user=self.dep, fecha_posible_entrega=date(2026, 12, 20))
+        self.client.force_login(self.jefe)
+        self.assertEqual(self.client.get("/panel/control/exportar/?fisico=en_calle").status_code, 200)
+        self.assertEqual(self.client.get("/panel/control/torre/").status_code, 200)
+        # La Torre/Excel miden la recepcion del conformado: una salida sin recepcion sigue pendiente.
+        pendientes = remitos_de_control(self.empresa, FiltrosControl(fisico="pendientes"), para_agregar=True).count()
+        self.assertEqual(pendientes, 3)
+
+
+class ReclasificarSalidasTests(BaseV2):
+    def test_dry_run_y_aplicar(self):
+        ahora = timezone.now()
+        Remito.objects.filter(pk=self.r1.pk).update(recepcion_fisica_at=ahora, recepcion_fisica_por=self.dep, fecha_posible_entrega=date(2026, 12, 20))
+        Remito.objects.filter(pk=self.r2.pk).update(recepcion_fisica_at=ahora, recepcion_fisica_por=self.dep)  # sin fecha: no es del flujo nuevo
+        desde = (timezone.localdate() - timedelta(days=1)).isoformat()
+        call_command("reclasificar_salidas", desde=desde, dry_run=True)
+        self.r1.refresh_from_db()
+        self.assertIsNotNone(self.r1.recepcion_fisica_at)
+        self.assertIsNone(self.r1.salida_at)
+        call_command("reclasificar_salidas", desde=desde)
+        self.r1.refresh_from_db()
+        self.r2.refresh_from_db()
+        self.assertIsNone(self.r1.recepcion_fisica_at)
+        self.assertEqual(self.r1.salida_por, self.dep)
+        self.assertIsNotNone(self.r2.recepcion_fisica_at)
+        self.assertEqual(EventoTrazabilidad.objects.filter(remito=self.r1, tipo="salida").count(), 1)

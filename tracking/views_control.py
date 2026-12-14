@@ -32,6 +32,7 @@ from .services.control_conformados import (
     ALERTA_FILTROS,
     DIGITAL_FILTROS,
     TRANSPORTE_FILTROS,
+    BANDEJA_ESTADO_FILTROS,
     FISICO_FILTROS,
     FISICO_PENDIENTES,
     FISICO_TODOS,
@@ -40,6 +41,8 @@ from .services.control_conformados import (
     armar_fila,
     buscar_remito_en_empresa,
     marcar_recepcion_fisica,
+    marcar_salida,
+    revertir_salida,
     registrar_fecha_posible_entrega,
     remitos_de_control,
     resumen_hoja_salida,
@@ -182,7 +185,7 @@ def control_conformados(request: HttpRequest) -> HttpResponse:
         "page_obj": page_obj,
         "total": paginator.count,
         "filtros": filtros,
-        "fisico_choices": FISICO_FILTROS,
+        "fisico_choices": BANDEJA_ESTADO_FILTROS,
         "digital_choices": DIGITAL_FILTROS,
         "alerta_choices": ALERTA_FILTROS,
         "transporte_choices": TRANSPORTE_FILTROS,
@@ -201,13 +204,13 @@ def control_conformados(request: HttpRequest) -> HttpResponse:
 
 
 def _texto_filtros_bandeja(filtros: FiltrosControl) -> str:
-    fisico = dict(FISICO_FILTROS).get(filtros.fisico, filtros.fisico)
+    fisico = dict(BANDEJA_ESTADO_FILTROS).get(filtros.fisico, filtros.fisico)
     digital = dict(DIGITAL_FILTROS).get(filtros.digital, "Todos") if filtros.digital else "Todos"
     alerta = dict(ALERTA_FILTROS).get(filtros.alerta, "Todas") if filtros.alerta else "Todas"
     tipo = dict(TRANSPORTE_FILTROS).get(filtros.transporte, "Todos")
     entrega = f"{filtros.entrega_desde or 'sin inicio'} a {filtros.entrega_hasta or 'sin fin'}"
     return (
-        f"salida={fisico}; digital={digital}; alerta={alerta}; sucursal={filtros.sucursal or 'Todas'}; tipo transporte={tipo}; "
+        f"estado={fisico}; entrega proxima={'si' if filtros.entrega else 'no'}; digital={digital}; alerta={alerta}; sucursal={filtros.sucursal or 'Todas'}; tipo transporte={tipo}; "
         f"transporte={filtros.transportista or 'Todos'}; cliente={filtros.cliente or '-'}; fecha posible entrega={entrega}; "
         f"busqueda={filtros.q or '-'}"
     )
@@ -456,40 +459,69 @@ def control_escanear(request: HttpRequest) -> HttpResponse:
     return redirect(f"{BANDEJA_URL}?{urlencode({'remito': remito.pk, 'fisico': FISICO_TODOS})}")
 
 
-@login_required
-@require_POST
-def control_recepcion_marcar(request: HttpRequest, remito_id: int) -> HttpResponse:
-    """Confirma la salida de un remito (idempotente: si ya fue marcado no lo marca de nuevo). Exige fecha posible de entrega."""
+def _remito_para_marcar(request: HttpRequest, remito_id: int):
+    """(remito, redireccion): valida permiso, empresa y visibilidad del remito para las dos etapas del escaneo."""
     if not can_recepcion_fisica(request.user):
-        messages.error(request, "No tenes permisos para registrar la salida fisica de remitos.")
-        return redirect("panel-home")
+        messages.error(request, "No tenes permisos para registrar salidas ni recepciones de remitos.")
+        return None, redirect("panel-home")
     empresa = _empresa_activa_o_none(request)
     remito = _remito_visible(request, empresa, remito_id) if empresa else None
     if remito is None:
         messages.error(request, "El remito no existe en la empresa activa.")
-        return redirect(BANDEJA_URL)
-    volver_a_remito = f"{BANDEJA_URL}?{urlencode({'remito': remito.pk, 'fisico': FISICO_TODOS})}"
-    if remito.recepcion_fisica_at is not None:
+        return None, redirect(BANDEJA_URL)
+    return remito, None
+
+
+def _url_remito(remito: Remito) -> str:
+    return f"{BANDEJA_URL}?{urlencode({'remito': remito.pk, 'fisico': FISICO_TODOS})}"
+
+
+@login_required
+@require_POST
+def control_salida_marcar(request: HttpRequest, remito_id: int) -> HttpResponse:
+    """ETAPA 1: confirma la SALIDA (primer escaneo). Exige fecha posible de entrega; no re-marca si ya tiene salida."""
+    remito, redireccion = _remito_para_marcar(request, remito_id)
+    if redireccion:
+        return redireccion
+    if remito.salida_at is not None or remito.recepcion_fisica_at is not None:
         messages.warning(request, _texto_ya_marcado(remito))
-        return redirect(volver_a_remito)
+        return redirect(_url_remito(remito))
     fecha = parse_date((request.POST.get("fecha_posible_entrega") or "").strip())
     if fecha is None:
         messages.error(request, "Indicá la fecha posible de entrega para confirmar la salida.")
-        return redirect(volver_a_remito)
-    remito, creada = marcar_recepcion_fisica(
-        remito=remito, user=request.user, observacion=request.POST.get("observacion", ""), fecha_posible_entrega=fecha
-    )
+        return redirect(_url_remito(remito))
+    remito, creada = marcar_salida(remito=remito, user=request.user, fecha_posible_entrega=fecha, observacion=request.POST.get("observacion", ""))
     if not creada:  # otra persona lo marco en el medio
         messages.warning(request, _texto_ya_marcado(remito))
-        return redirect(volver_a_remito)
+        return redirect(_url_remito(remito))
     messages.success(request, f"Salida del remito {remito.numero} registrada. Fecha posible de entrega: {fecha:%d/%m/%Y}.")
     return redirect(f"{BANDEJA_URL}?{urlencode({'aviso_hoja': remito.hoja_ruta.nro_entrega, 'fisico': FISICO_TODOS})}")
 
 
+@login_required
+@require_POST
+def control_recepcion_marcar(request: HttpRequest, remito_id: int) -> HttpResponse:
+    """ETAPA 2: confirma la RECEPCION del conformado (segundo escaneo, sin fecha). Idempotente: no re-marca."""
+    remito, redireccion = _remito_para_marcar(request, remito_id)
+    if redireccion:
+        return redireccion
+    remito, creada = marcar_recepcion_fisica(remito=remito, user=request.user, observacion=request.POST.get("observacion", ""))
+    if creada:
+        messages.success(request, f"Recepción del conformado del remito {remito.numero} registrada.")
+        return redirect(BANDEJA_URL)
+    messages.warning(request, _texto_ya_marcado(remito))
+    return redirect(_url_remito(remito))
+
+
 def _texto_ya_marcado(remito: Remito) -> str:
-    cuando = timezone.localtime(remito.recepcion_fisica_at).strftime("%d/%m/%Y %H:%M") if remito.recepcion_fisica_at else "?"
-    quien = remito.recepcion_fisica_por.get_username() if remito.recepcion_fisica_por_id else "usuario eliminado"
-    return f"El remito {remito.numero} ya fue marcado ({cuando}, {quien}). No se volvió a marcar."
+    """Aviso de un remito ya marcado: recibido (con fecha y usuario) o, si solo salio, con su salida."""
+    if remito.recepcion_fisica_at is not None:
+        cuando = timezone.localtime(remito.recepcion_fisica_at).strftime("%d/%m/%Y %H:%M")
+        quien = remito.recepcion_fisica_por.get_username() if remito.recepcion_fisica_por_id else "usuario eliminado"
+        return f"El remito {remito.numero} ya fue marcado como recibido ({cuando}, {quien}). No se volvió a marcar."
+    cuando = timezone.localtime(remito.salida_at).strftime("%d/%m/%Y %H:%M") if remito.salida_at else "?"
+    quien = remito.salida_por.get_username() if remito.salida_por_id else "usuario eliminado"
+    return f"El remito {remito.numero} ya tiene la salida marcada ({cuando}, {quien}). No se volvió a marcar."
 
 
 @login_required
@@ -515,25 +547,39 @@ def control_fecha_entrega(request: HttpRequest, remito_id: int) -> HttpResponse:
     return redirect(destino)
 
 
-@login_required
-@require_POST
-def control_recepcion_revertir(request: HttpRequest, remito_id: int) -> HttpResponse:
-    """Revierte una salida fisica (solo jefatura), con motivo obligatorio y evento de trazabilidad."""
+def _revertir(request: HttpRequest, remito_id: int, *, etapa: str) -> HttpResponse:
     destino = _destino_seguro(request, BANDEJA_URL)
     if not can_revertir_recepcion(request.user):
-        messages.error(request, "Solo jefatura puede revertir una salida fisica.")
+        messages.error(request, "Solo jefatura puede revertir salidas o recepciones.")
         return redirect("panel-home")
     empresa = _empresa_activa_o_none(request)
     remito = (
-        Remito.objects.select_related("hoja_ruta", "recepcion_fisica_por").filter(pk=remito_id, empresa=empresa).first() if empresa else None
+        Remito.objects.select_related("hoja_ruta", "recepcion_fisica_por", "salida_por").filter(pk=remito_id, empresa=empresa).first()
+        if empresa
+        else None
     )
     if remito is None:
         messages.error(request, "El remito no existe en la empresa activa.")
         return redirect(destino)
+    funcion = revertir_salida if etapa == "salida" else revertir_recepcion_fisica
     try:
-        revertir_recepcion_fisica(remito=remito, user=request.user, motivo=request.POST.get("motivo", ""))
+        funcion(remito=remito, user=request.user, motivo=request.POST.get("motivo", ""))
     except ControlConformadosError as exc:
         messages.error(request, str(exc))
     else:
-        messages.success(request, f"Salida fisica del remito {remito.numero} revertida.")
+        messages.success(request, f"{'Salida' if etapa == 'salida' else 'Recepción del conformado'} del remito {remito.numero} revertida.")
     return redirect(destino)
+
+
+@login_required
+@require_POST
+def control_recepcion_revertir(request: HttpRequest, remito_id: int) -> HttpResponse:
+    """Revierte la RECEPCION del conformado (solo jefatura), con motivo obligatorio y evento de trazabilidad."""
+    return _revertir(request, remito_id, etapa="recepcion")
+
+
+@login_required
+@require_POST
+def control_salida_revertir(request: HttpRequest, remito_id: int) -> HttpResponse:
+    """Revierte la SALIDA (solo jefatura), con motivo obligatorio y evento `reversion_salida`."""
+    return _revertir(request, remito_id, etapa="salida")
