@@ -633,7 +633,7 @@ Si se rechaza, debe registrar motivo.
 - Si el remito no está cargado, el escaneo importa la hoja completa desde el ERP (`importar_remito_desde_erp`); importar nunca marca nada.
 - Cada alta o cambio de `Remito.fecha_posible_entrega` crea `EventoTrazabilidad` tipo `fecha_entrega` (`usuario: anterior → nueva`); salida y recepción y sus reversiones (solo jefes, con motivo) también crean evento.
 - Renglón amarillo/rojo en la bandeja: sin recepción y fecha posible de entrega − hoy ≤ 1 día (regla `calcular_entrega`).
-- Usuarios comunes (depósito) ven solo los remitos con `salida_por` o `recepcion_fisica_por` = ellos; jefes y superusuarios ven todos. La Torre de control es solo para el rol `jefe` y superusuarios.
+- Usuarios comunes (depósito) ven solo los remitos con `salida_por` o `recepcion_fisica_por` = ellos; jefes y superusuarios ven todos. La Torre de control es solo para el rol `jefe` y superusuarios y no ofrece completar datos del ERP: eso se inicia solo desde el admin (acción en Empresas) o con `completar_datos_erp`.
 - `python manage.py reclasificar_salidas --desde YYYY-MM-DD [--dry-run]` mueve a salida los remitos marcados con el flujo de una etapa.
 - Detalle en `docs/control_conformados.md` y `docs/estructura.md`.
 

@@ -261,7 +261,6 @@ Servicio de autenticacion/autorizacion de usuario interno.
 - `can_ver_control_conformados(...)`: puede ver la bandeja Control de conformados (recepcion fisica o auditoria de remitos).
 - `can_ver_torre(...)`: Torre de control SOLO para el rol `jefe` (con el flag) y superusuario; otros roles nunca, aunque tengan el flag.
 - `can_ver_todos_los_remitos_control(...)`: ve todos los remitos de la bandeja (jefe/superusuario y auditores sin permiso de escaneo); el resto ve solo lo que escaneo.
-- `can_completar_datos_erp(...)`: permiso del boton "Completar datos del ERP" de la Torre; mismo criterio que `can_ver_torre` (Jefe y superusuario).
 - `can_revertir_recepcion(...)`: solo jefatura (`can_recepcion_fisica` y `can_review_evidence`) o superusuario.
 - `can_ver_conformado_digital(...)`: solo lectura de la evidencia (`descargar_evidencia`): auditoria o recepcion fisica.
 - `can_close_hoja(...)`: permiso para cierre operativo de hoja.
@@ -451,7 +450,7 @@ Reglas y operaciones del Control de conformados (fisico vs digital). Reglas pura
 
 ## tracking/services/tarea_completar_erp.py
 
-Completar datos del ERP en segundo plano: hilo daemon del proceso web (sin Celery ni worker), una hoja por vuelta, progreso en `TareaCompletarErp`.
+Completar datos del ERP en segundo plano (se inicia SOLO desde el admin —accion en Empresas— o desde el comando; la Torre ya no lo ofrece): hilo daemon del proceso web (sin Celery ni worker), una hoja por vuelta, progreso en `TareaCompletarErp`.
 
 - `iniciar_tarea(empresa, usuario)`: cuenta pendientes, crea la tarea `en_curso` (una activa por empresa) y lanza el hilo; levanta `SinPendientesError` / `TareaActivaError`.
 - `ejecutar_tarea(tarea_id, ejecutor, pausa)`: rutina del hilo; reutiliza `completar_empresa(limit=1, desde_pk=ultimo_pk)`, actualiza contadores y heartbeat, y termina, corta (ERP caido/sin configuracion/error) o se detiene si la cancelaron o la tomo otro ejecutor. Toda escritura filtra por estado y token `ejecutor`.
@@ -496,10 +495,6 @@ Vistas delgadas de Control de conformados (rutas bajo `/panel/control/`).
 
 - `control_conformados(...)`: bandeja paginada con filtros, barra de escaneo, tarjeta de confirmacion (`?remito=<id>`) y aviso de hoja incompleta (`?aviso_hoja=<nro>`); visible con `can_ver_control_conformados`; acota por usuario con `_alcance_bandeja` y `_filtros_bandeja`.
 - `control_exportar_excel(...)`: exporta la bandeja con los mismos filtros (permiso de la bandeja, empresa activa).
-- `control_torre_completar_erp(...)`: POST que inicia en segundo plano el completado de sucursal/deposito/nota de venta (`iniciar_tarea`); responde al instante con `messages`.
-- `control_torre_completar_erp_cancelar(...)` / `control_torre_completar_erp_reanudar(...)`: POST para cancelar la tarea activa o reanudar una cortada/huerfana.
-- `control_torre_completar_erp_estado(...)`: GET JSON con el progreso de la tarea y las hojas pendientes (lo consulta la Torre cada 3 s); 403 sin `can_completar_datos_erp`.
-- `_empresa_y_permiso_completar(...)`: valida permiso y empresa activa de las acciones anteriores.
 - `control_torre(...)` / `control_torre_exportar(...)`: Torre de control y su exportacion; exigen `can_ver_torre` (via `_empresa_para_torre`).
 - `_importar_desde_erp(...)`: si el remito no esta cargado, aplica el limite de frecuencia por usuario y llama a `importar_remito_desde_erp` (sin marcar); informa por `messages`.
 - `control_escanear(...)`: POST del lector; interpreta el codigo (`_resolver_codigo`, reutiliza `_extract_remito_oid_from_qr` y `_format_manual_remito` de `views.py`), ubica o importa el remito, lo recuerda en la sesion (`_recordar_escaneo`) y redirige a la bandeja filtrada. No marca.
@@ -598,9 +593,6 @@ Define endpoints iniciales del modulo tracking.
 - `panel/control/recepcion/`: redirect a la bandeja (ruta retirada).
 - `panel/control/remitos/<id>/salida/` (`panel-control-salida`) y `.../revertir-salida/` (`panel-control-revertir-salida`): etapa 1 y su reversion.
 - `panel/control/escanear/` (`panel-control-escanear`) y `panel/control/remitos/<id>/fecha-entrega/` (`panel-control-fecha-entrega`): escaneo POST y edicion de la fecha posible de entrega.
-- `panel/control/torre/completar-erp/`: POST que inicia el completado en segundo plano (`views_control.control_torre_completar_erp`).
-- `panel/control/torre/completar-erp/estado/`: GET JSON de progreso (`control_torre_completar_erp_estado`).
-- `panel/control/torre/completar-erp/cancelar/` y `.../reanudar/`: POST (`control_torre_completar_erp_cancelar` / `_reanudar`).
 - `panel/control/remitos/<id>/recibir/` y `.../revertir/`: POST de marcar recibido / revertir (solo jefatura).
 - `panel/empresas/<empresa_slug>/hojas/<oid>/cerrar/`: confirmacion de cierre de hoja con identidad empresa + oid.
 - `panel/hojas/<oid>/cerrar/`: cierre legado de hoja; se conserva por compatibilidad y usa scope de empresas autorizadas.
@@ -817,7 +809,7 @@ Parcial con el badge de alerta (SIN CONFORMAR / CONSULTAR / En plazo).
 
 ## templates/tracking/control_torre.html
 
-Torre de control (Bootstrap estandar, mobile-first, cards y `table table-hover` dentro de `table-responsive`): filtros en card, aviso + boton "Completar datos del ERP en segundo plano" o, con tarea activa/cortada/recien terminada, panel de progreso con barra, contadores, Cancelar/Reanudar y JS minimo de sondeo (solo con permiso), KPIs en cards, propio vs terceros, volumen por mes con `progress`, sucursales con subfilas por deposito ("Sin dato" como badge) y desempeno por transporte con badges de tipo. `@media print` minimo y boton `window.print()`.
+Torre de control (Bootstrap estandar, mobile-first, cards y `table table-hover` dentro de `table-responsive`): filtros en card, KPIs en cards, propio vs terceros, volumen por mes con `progress`, sucursales con subfilas por deposito ("Sin dato" como badge) y desempeno por transporte con badges de tipo. `@media print` minimo y boton `window.print()`.
 
 ## tracking/tests/test_filtro_sucursal.py
 
@@ -825,7 +817,7 @@ Verifica el filtro de sucursal en panel de hojas, dashboard, revision de evidenc
 
 ## tracking/tests/test_torre_completar_erp.py
 
-Tests de la tarea en segundo plano (`TareaCompletarErpServicioTests`: iniciar, una activa por empresa, procesar hasta terminar sin repetir, cancelacion, ERP caido, huerfana/reanudar, ejecutor viejo ignorado; el hilo se simula llamando `ejecutar_tarea` directo) y de las vistas (`CompletarErpWebTests`: permisos, iniciar sin consultar el ERP en la peticion, cancelar, reanudar, endpoint de estado, panel de la Torre) y de `_agrupar_sucursales`.
+Tests de la tarea en segundo plano (`TareaCompletarErpServicioTests`: iniciar, una activa por empresa, procesar hasta terminar sin repetir, cancelacion, ERP caido, huerfana/reanudar, ejecutor viejo ignorado; el hilo se simula llamando `ejecutar_tarea` directo) y de las vistas y de `_agrupar_sucursales` (las vistas/UI de la Torre para completar datos se eliminaron).
 
 ## tracking/tests/test_control_escaneo_v2.py
 

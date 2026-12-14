@@ -145,11 +145,6 @@ def can_ver_todos_los_remitos_control(user: User) -> bool:
     return can_audit_remitos(user) and not can_recepcion_fisica(user)
 
 
-def can_completar_datos_erp(user: User) -> bool:
-    """Puede lanzar desde la Torre el completado de sucursal/deposito/nota de venta desde el ERP (mismo permiso que la Torre: Jefe)."""
-    return can_ver_torre(user)
-
-
 def can_revertir_recepcion(user: User) -> bool:
     """Solo jefatura: recepcion fisica + revision de evidencias (Jefe). Deposito no puede revertir."""
     if not user.is_authenticated:
