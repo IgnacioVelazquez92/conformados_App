@@ -508,7 +508,7 @@ def control_recepcion_marcar(request: HttpRequest, remito_id: int) -> HttpRespon
     remito, creada = marcar_recepcion_fisica(remito=remito, user=request.user, observacion=request.POST.get("observacion", ""))
     if creada:
         messages.success(request, f"Recepción del conformado del remito {remito.numero} registrada.")
-        return redirect(BANDEJA_URL)
+        return redirect(_url_remito(remito))  # filtro "Todos": el renglon recien recibido sigue visible
     messages.warning(request, _texto_ya_marcado(remito))
     return redirect(_url_remito(remito))
 

@@ -323,6 +323,13 @@ class DosEtapasTests(BaseV2):
         resp = self.client.get("/panel/control/?fisico=todos&entrega=proxima")
         self.assertEqual(resp.context["total"], 2)
 
+    def test_confirmar_recepcion_deja_el_renglon_visible(self):
+        marcar_salida(remito=self.r1, user=self.dep, fecha_posible_entrega=date(2026, 12, 20))
+        self.client.force_login(self.dep)
+        resp = self.client.post(f"/panel/control/remitos/{self.r1.id}/recibir/", follow=True)
+        self.assertEqual(resp.redirect_chain[-1][0], f"/panel/control/?remito={self.r1.id}&fisico=todos")
+        self.assertIn("00009-00000001", [f["remito"].numero for f in resp.context["filas"]])
+
     def test_revertir_cada_etapa_solo_con_motivo_y_en_orden(self):
         marcar_salida(remito=self.r1, user=self.dep, fecha_posible_entrega=date(2026, 12, 20))
         marcar_recepcion_fisica(remito=self.r1, user=self.dep)
