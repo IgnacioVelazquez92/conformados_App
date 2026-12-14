@@ -286,39 +286,74 @@ class PermisosVistasTests(TestCase):
         self.assertEqual(resp.context["total"], 1)  # los auditores sin escaneo ven todo
         self.assertFalse(resp.context["puede_marcar"])
         self.assertEqual(self.client.post("/panel/control/escanear/", {"codigo": "00009-00022221"}).status_code, 302)
-        self.client.post(f"/panel/control/remitos/{self.remito.id}/recibir/", {"fecha_posible_entrega": "2026-12-20"})
+        self.client.post(f"/panel/control/remitos/{self.remito.id}/salida/", {"fecha_posible_entrega": "2026-12-20"})
+        self.client.post(f"/panel/control/remitos/{self.remito.id}/recibir/")
         self.remito.refresh_from_db()
+        self.assertIsNone(self.remito.salida_at)
         self.assertIsNone(self.remito.recepcion_fisica_at)
 
-    def escanear_y_confirmar(self, codigo="0000900022221", fecha="2026-12-20"):
-        resp = self.client.post("/panel/control/escanear/", {"codigo": codigo}, follow=True)
-        marcar = self.client.post(f"/panel/control/remitos/{self.remito.id}/recibir/", {"fecha_posible_entrega": fecha}, follow=True)
-        return resp, marcar
+    def escanear(self, codigo="0000900022221"):
+        return self.client.post("/panel/control/escanear/", {"codigo": codigo}, follow=True)
 
-    def test_escaneo_por_numero_marca_una_sola_vez_y_avisa_si_ya_estaba(self):
+    def confirmar_salida(self, fecha="2026-12-20"):
+        return self.client.post(f"/panel/control/remitos/{self.remito.id}/salida/", {"fecha_posible_entrega": fecha}, follow=True)
+
+    def confirmar_recepcion(self):
+        return self.client.post(f"/panel/control/remitos/{self.remito.id}/recibir/", follow=True)
+
+    def test_primer_escaneo_marca_salida_y_no_apaga_alertas(self):
         self.login("deposito")
-        resp, marcar = self.escanear_y_confirmar()
-        self.assertEqual(resp.context["escaneo"]["remito"].pk, self.remito.pk)
+        resp = self.escanear()
+        self.assertEqual(resp.context["escaneo"]["etapa"], "salida")
+        self.assertContains(resp, "SALIDA")
+        self.confirmar_salida()
+        self.remito.refresh_from_db()
+        self.assertIsNotNone(self.remito.salida_at)
+        self.assertEqual(self.remito.salida_por, self.users["deposito"])
+        self.assertEqual(str(self.remito.fecha_posible_entrega), "2026-12-20")
+        self.assertIsNone(self.remito.recepcion_fisica_at)  # la alerta SIN CONFORMAR sigue vigente
+        self.assertEqual(EventoTrazabilidad.objects.filter(remito=self.remito, tipo="salida").count(), 1)
+        self.assertEqual(EventoTrazabilidad.objects.filter(remito=self.remito, tipo="recepcion_fisica").count(), 0)
+
+    def test_segundo_escaneo_recepciona_y_tercero_avisa(self):
+        self.login("deposito")
+        self.escanear()
+        self.confirmar_salida()
+        salida = Remito.objects.get(pk=self.remito.pk).salida_at
+        resp = self.escanear()
+        self.assertEqual(resp.context["escaneo"]["etapa"], "recepcion")
+        self.assertContains(resp, "RECEPCIÓN DEL CONFORMADO")
+        self.confirmar_recepcion()
         self.remito.refresh_from_db()
         self.assertIsNotNone(self.remito.recepcion_fisica_at)
-        self.assertEqual(self.remito.recepcion_fisica_por, self.users["deposito"])
-        self.assertEqual(str(self.remito.fecha_posible_entrega), "2026-12-20")
+        self.assertEqual(self.remito.salida_at, salida)
         primera = self.remito.recepcion_fisica_at
-        # Segundo escaneo: NO re-marca, avisa con fecha y usuario.
-        resp2, marcar2 = self.escanear_y_confirmar(fecha="2026-12-25")
-        self.assertContains(marcar2, "ya fue marcado")
-        self.assertContains(resp2, "Ya fue marcado")
+        resp = self.escanear()
+        self.assertEqual(resp.context["escaneo"]["etapa"], "completo")
+        self.assertContains(resp, "Ya fue marcado como recibido")
+        marcar = self.confirmar_recepcion()
+        self.assertContains(marcar, "ya fue marcado como recibido")
         self.remito.refresh_from_db()
         self.assertEqual(self.remito.recepcion_fisica_at, primera)
-        self.assertEqual(str(self.remito.fecha_posible_entrega), "2026-12-20")
         self.assertEqual(EventoTrazabilidad.objects.filter(remito=self.remito, tipo="recepcion_fisica").count(), 1)
+        self.assertEqual(EventoTrazabilidad.objects.filter(remito=self.remito, tipo="salida").count(), 1)
 
-    def test_confirmar_sin_fecha_no_marca(self):
+    def test_salida_repetida_no_remarca(self):
         self.login("deposito")
-        self.client.post("/panel/control/escanear/", {"codigo": "00009-00022221"})
-        self.client.post(f"/panel/control/remitos/{self.remito.id}/recibir/", {"fecha_posible_entrega": ""})
+        self.escanear()
+        self.confirmar_salida()
+        resp = self.confirmar_salida("2026-12-25")
+        self.assertContains(resp, "ya tiene la salida marcada")
         self.remito.refresh_from_db()
-        self.assertIsNone(self.remito.recepcion_fisica_at)
+        self.assertEqual(str(self.remito.fecha_posible_entrega), "2026-12-20")
+        self.assertEqual(EventoTrazabilidad.objects.filter(remito=self.remito, tipo="salida").count(), 1)
+
+    def test_confirmar_sin_fecha_no_marca_salida(self):
+        self.login("deposito")
+        self.escanear()
+        self.client.post(f"/panel/control/remitos/{self.remito.id}/salida/", {"fecha_posible_entrega": ""})
+        self.remito.refresh_from_db()
+        self.assertIsNone(self.remito.salida_at)
 
     def test_escaneo_por_qr_con_oid(self):
         self.login("jefe")
@@ -359,13 +394,13 @@ class PermisosVistasTests(TestCase):
     def test_marcar_solo_remitos_visibles_para_usuario_comun(self):
         # Sin haberlo escaneado, el deposito no puede operar un remito ajeno; el jefe si.
         self.login("deposito")
-        self.client.post(f"/panel/control/remitos/{self.remito.id}/recibir/", {"fecha_posible_entrega": "2026-12-20"})
+        self.client.post(f"/panel/control/remitos/{self.remito.id}/salida/", {"fecha_posible_entrega": "2026-12-20"})
         self.remito.refresh_from_db()
-        self.assertIsNone(self.remito.recepcion_fisica_at)
+        self.assertIsNone(self.remito.salida_at)
         self.login("jefe")
-        self.client.post(f"/panel/control/remitos/{self.remito.id}/recibir/", {"fecha_posible_entrega": "2026-12-20"})
+        self.client.post(f"/panel/control/remitos/{self.remito.id}/salida/", {"fecha_posible_entrega": "2026-12-20"})
         self.remito.refresh_from_db()
-        self.assertIsNotNone(self.remito.recepcion_fisica_at)
+        self.assertIsNotNone(self.remito.salida_at)
 
     def test_ver_conformado_digital_solo_lectura_para_recepcion_fisica(self):
         ev = crear_evidencia(self.remito)
@@ -381,7 +416,7 @@ class PermisosVistasTests(TestCase):
 
     def test_panel_home_muestra_accesos_segun_permiso(self):
         self.login("deposito")
-        self.assertContains(self.client.get("/panel/"), "Escanear salida")
+        self.assertContains(self.client.get("/panel/"), "Escanear remitos")
         self.login("ventas")
         self.assertNotContains(self.client.get("/panel/"), "/panel/control/")
 
