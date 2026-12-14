@@ -150,9 +150,12 @@ class FiltrosBandejaTests(BaseV2):
 
 
 class TorreSoloJefesTests(BaseV2):
-    URLS_GET = ("/panel/control/torre/", "/panel/control/torre/exportar/", "/panel/control/torre/completar-erp/estado/")
-    URLS_POST = (
+    URLS_GET = ("/panel/control/torre/", "/panel/control/torre/exportar/")
+    URLS_POST = ()
+    # El completado de datos del ERP ya no se maneja desde la Torre (solo admin / comando).
+    URLS_RETIRADAS = (
         "/panel/control/torre/completar-erp/",
+        "/panel/control/torre/completar-erp/estado/",
         "/panel/control/torre/completar-erp/cancelar/",
         "/panel/control/torre/completar-erp/reanudar/",
     )
@@ -176,6 +179,14 @@ class TorreSoloJefesTests(BaseV2):
                 self.assertEqual(self.client.post(url).status_code, 302, url)
             self.assertNotContains(self.client.get("/panel/"), "Torre de control")
             self.assertNotContains(self.client.get("/panel/control/"), "Torre de control")
+
+    def test_torre_sin_completar_datos_del_erp(self):
+        self.client.force_login(self.jefe)
+        for url in self.URLS_RETIRADAS:
+            self.assertEqual(self.client.post(url).status_code, 404, url)
+        resp = self.client.get("/panel/control/torre/")
+        self.assertNotContains(resp, "Completar datos del ERP")
+        self.assertNotContains(resp, "tarea-erp")
 
     def test_jefe_y_superusuario_si(self):
         admin = User.objects.create_superuser("root", "r@x.com", "x")

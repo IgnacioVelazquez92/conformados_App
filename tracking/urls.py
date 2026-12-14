@@ -23,10 +23,6 @@ urlpatterns = [
     path("panel/control/", views_control.control_conformados, name="panel-control-conformados"),
     path("panel/control/exportar/", views_control.control_exportar_excel, name="panel-control-exportar"),
     path("panel/control/torre/", views_control.control_torre, name="panel-control-torre"),
-    path("panel/control/torre/completar-erp/", views_control.control_torre_completar_erp, name="panel-control-torre-completar-erp"),
-    path("panel/control/torre/completar-erp/estado/", views_control.control_torre_completar_erp_estado, name="panel-control-torre-completar-erp-estado"),
-    path("panel/control/torre/completar-erp/cancelar/", views_control.control_torre_completar_erp_cancelar, name="panel-control-torre-completar-erp-cancelar"),
-    path("panel/control/torre/completar-erp/reanudar/", views_control.control_torre_completar_erp_reanudar, name="panel-control-torre-completar-erp-reanudar"),
     path("panel/control/torre/exportar/", views_control.control_torre_exportar, name="panel-control-torre-exportar"),
     # Ruta retirada: el escaneo vive en la bandeja. Se mantiene el redireccion para no romper links/favoritos.
     path("panel/control/recepcion/", RedirectView.as_view(pattern_name="panel-control-conformados"), name="panel-control-recepcion"),
