@@ -136,3 +136,18 @@ python manage.py reclasificar_salidas --desde YYYY-MM-DD [--dry-run] [--empresa 
 ```
 
 Mueve `recepcion_fisica_*` → `salida_*` de los remitos con `recepcion_fisica_at >= --desde`, `fecha_posible_entrega` no nula y sin salida; crea un evento `salida` ("Reclasificado de recepcion fisica a salida"). Con `--dry-run` solo informa cuantos son y no modifica nada. Correrlo primero con `--dry-run`.
+
+## Limpiar la actividad de un usuario (pruebas en produccion)
+
+```text
+python manage.py limpiar_usuario --usuario alobo [--empresa slug]            # DRY-RUN (por defecto): solo informa
+python manage.py limpiar_usuario --usuario alobo [--empresa slug] --aplicar  # ejecuta (una sola transaccion)
+```
+
+NO borra la cuenta, el perfil ni los permisos. Para ese usuario:
+
+1. **Remitos** con `salida_por` / `recepcion_fisica_por` = el: se vacian `salida_*` y/o `recepcion_fisica_*`. La `fecha_posible_entrega` se pone en null si la ultima edicion registrada en eventos `fecha_entrega` fue suya (o, sin eventos, si la salida era suya); si la edito otro despues, se conserva y se lista.
+2. **Eventos** que lo tienen como actor, con match exacto por tipo (`Salida marcada por U.`, `Recepcion fisica marcada por U.`, `Salida/Recepcion fisica revertida por U (`, `U: ...` en `fecha_entrega`, `Reclasificado ... (marcado por U el`). `alobo` nunca matchea `alobo2`. Los eventos que solo lo mencionan (p. ej. otro revirtio su marca) se LISTAN, no se borran.
+3. **Hojas importadas por sus escaneos** (el evento `importacion` dice `importacion automatica al escanear el remito N, usuario U)`): se BORRAN (con sus remitos y eventos en cascada, contados en el resumen) solo si TODO se cumple: hoja abierta/importada y sin PDF original; todas sus importaciones son de su escaneo; sin evidencias ni intentos; ningun remito marcado por otro; todos los eventos son importaciones o acciones suyas. Cualquier duda → "revisar a mano", nunca se borra (y se listan las rutas de bucket de sus evidencias/PDF).
+4. `TareaCompletarErp.creada_por` se desvincula. Los archivos del bucket NO se borran.
+5. A mano (no atribuible, no guardan usuario): validaciones de evidencia, cargas/intentos de portales publicos, registros del log del admin de Django (se informa la cantidad). Como la hoja se borra, no queda evento de auditoria: el resumen se registra con `logging`.

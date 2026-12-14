@@ -673,6 +673,22 @@ Agrega `Remito.nota_venta`.
 
 Agrega `Remito.salida_at/salida_por/salida_obs` y los tipos de evento `salida` y `reversion_salida`; restaura las etiquetas "Recepcion fisica" / "Reversion de recepcion fisica".
 
+## tracking/services/limpieza_usuario.py
+
+Limpia la actividad de un usuario (pruebas en produccion) sin borrar su cuenta. Ver `docs/control_conformados.md`.
+
+- `limpiar_usuario(username, aplicar=False, empresa_slug="")`: en una transaccion calcula (y con `aplicar` ejecuta) la limpieza; devuelve `ResultadoLimpieza` (`lineas()` para imprimirlo); loguea el resumen. Levanta `UsuarioInexistenteError`.
+- `patrones_actor(username)`: regex exactas por tipo de evento (formatos reales de `control_conformados`), delimitadas para que `alobo` no matchee `alobo2`.
+- `evaluar_hoja(hoja, username)`: criterio conservador de borrado de una hoja importada por sus escaneos ("" = borrable; si no, el motivo).
+
+## tracking/management/commands/limpiar_usuario.py
+
+Comando delgado: `limpiar_usuario --usuario U [--empresa slug] [--aplicar]` (dry-run por defecto).
+
+## tracking/tests/test_limpiar_usuario.py
+
+Dry-run sin cambios, aplicar (marcas, fecha, eventos exactos, hoja candidata), hojas con evidencia/actividad ajena no se borran, fecha editada por otro se conserva, usuario inexistente.
+
 ## tracking/management/commands/reclasificar_salidas.py
 
 Comando `reclasificar_salidas --desde YYYY-MM-DD [--dry-run] [--empresa slug]`: mueve `recepcion_fisica_*` a `salida_*` de los remitos marcados con el flujo de una etapa (con `fecha_posible_entrega`), con evento `salida`. Ver `docs/control_conformados.md`.
