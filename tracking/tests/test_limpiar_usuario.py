@@ -88,6 +88,14 @@ class LimpiarUsuarioTests(TestCase):
         self.rc.refresh_from_db()
         self.assertIsNone(self.rc.salida_por)  # igual se limpian sus marcas
 
+    def test_eventos_con_formato_viejo_salida_fisica_tambien_se_borran(self):
+        for tipo, texto in (("recepcion_fisica", "Salida fisica marcada por alobo."), ("reversion_recepcion", "Salida fisica revertida por alobo (marcada por alobo el 12/12/2026 10:00). Motivo: x")):
+            EventoTrazabilidad.objects.create(hoja_ruta=self.hoja, empresa=self.empresa, remito=self.r1, tipo=tipo, detalle=texto)
+        EventoTrazabilidad.objects.create(hoja_ruta=self.hoja, empresa=self.empresa, remito=self.r2, tipo="recepcion_fisica", detalle="Salida fisica marcada por alobo2.")
+        self.correr("--aplicar")
+        self.assertFalse(EventoTrazabilidad.objects.filter(remito=self.r1).exists())
+        self.assertTrue(EventoTrazabilidad.objects.filter(remito=self.r2, detalle="Salida fisica marcada por alobo2.").exists())
+
     def test_hoja_con_actividad_de_otro_no_se_borra(self):
         otro = crear_remito(self.cand, "00009-00000778")
         marcar_salida(remito=otro, user=self.alobo2, fecha_posible_entrega=FECHA)
