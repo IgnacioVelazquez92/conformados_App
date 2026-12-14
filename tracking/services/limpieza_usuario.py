@@ -41,9 +41,10 @@ def patrones_actor(username: str) -> dict[str, re.Pattern]:
     u = re.escape(username)
     return {
         Tipo.SALIDA: re.compile(rf"^(Salida marcada por {u}\.|Reclasificado de recepcion fisica a salida \(marcado por {u} el )"),
-        Tipo.RECEPCION_FISICA: re.compile(rf"^Recepcion fisica marcada por {u}\."),
+        # "Salida fisica ..." es el formato de la primera version (11-14/12): la salida se guardaba como recepcion_fisica.
+        Tipo.RECEPCION_FISICA: re.compile(rf"^(Recepcion|Salida) fisica marcada por {u}\."),
         Tipo.REVERSION_SALIDA: re.compile(rf"^Salida revertida por {u} \("),
-        Tipo.REVERSION_RECEPCION: re.compile(rf"^Recepcion fisica revertida por {u} \("),
+        Tipo.REVERSION_RECEPCION: re.compile(rf"^(Recepcion|Salida) fisica revertida por {u} \("),
         Tipo.FECHA_ENTREGA: re.compile(rf"^{u}: "),
     }
 
