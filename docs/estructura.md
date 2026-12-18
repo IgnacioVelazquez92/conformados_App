@@ -209,8 +209,9 @@ Define entidades del dominio de trazabilidad y conformados.
 - `Empresa`: tenant raiz del dominio; define codigo, nombre, slug publico, estado activo y CSS Bootstrap del branding. `erp_identifier` guarda el tenant de la API del ERP (`pharma`, `fenix`, `dynamic`, `saludrenal`) y es el unico origen del tenant al importar por API.
 - `Empresa.dias_vencimiento_conformado` / `Empresa.dias_aviso_consulta`: parametros (admin de Django, default 2 y 2) del Control de conformados: dias desde el despacho hasta la fecha limite y dias de anticipacion para el aviso CONSULTAR.
 - `HojaRuta`: hoja importada desde ERP, identificada por `empresa + oid`. `sucursal` y `deposito` (texto, opcionales) vienen de la API del ERP (sucursal de la hoja y deposito de origen mas frecuente); PDF/CSV no los pisan.
+- `Remito.equipo_trabajo` (texto max 100, opcional, default vacio): equipo de trabajo de la nota de venta del ERP (`NotaVenta.Equipo -> EquipoTrabajo.Nombre`); igual que `nota_venta`, solo lo trae la API del ERP, PDF/CSV no lo pisan con vacio y es filtro de la bandeja de control (migracion `0021`).
 - `Remito.nota_venta` (texto max 50, opcional): nota de venta del ERP (`NotaVenta.Numero`); solo la trae la API del ERP y PDF/CSV no la pisan con vacio (migracion `0015`).
-- `Remito`: documento asociado a una hoja; guarda empresa para consultas y auditoria segmentadas. `recepcion_fisica_at`, `recepcion_fisica_por` (FK User) y `recepcion_fisica_obs` registran el conformado FISICO vigente (RECEPCION del conformado, 2.º escaneo; unico que apaga las alertas), `salida_at` / `salida_por` (FK User) / `salida_obs` (SALIDA, 1.er escaneo; migracion `0019`) y `fecha_posible_entrega` (DateField null, migracion `0018`) (la historia completa esta en `EventoTrazabilidad`); es independiente de `Evidencia` (conformado digital).
+- `Remito`: documento asociado a una hoja; guarda empresa para consultas y auditoria segmentadas. `recepcion_fisica_at`, `recepcion_fisica_por` (FK User) y `recepcion_fisica_obs` registran el conformado FISICO vigente (RECEPCION del conformado, 2.º escaneo; unico que apaga las alertas), `salida_at` / `salida_por` (FK User) / `salida_obs` (SALIDA, 1.er escaneo; migracion `0019`) `fecha_posible_entrega` (DateField null, migracion `0018`) y `fecha_entrega_real` (DateField null, carga manual de la entrega real; migracion `0020`; no afecta alertas) (la historia completa esta en `EventoTrazabilidad`); es independiente de `Evidencia` (conformado digital).
 - `Evidencia`: archivo de conformado asociado a empresa, hoja, remito y canal.
 - `IntentoEntrega`: registra no entregados asociado a empresa, hoja, remito y canal.
 - `IntentoAccesoPortal`: audita intentos invalidos o inexistentes, con empresa cuando el link publico la identifica.
@@ -296,6 +297,7 @@ SQL contra el ERP y su armado seguro (el endpoint `/sql/` no admite parametros, 
 
 - `HOJA_POR_NUMERO_SQL`: hoja de ruta (`EntregaReparto`) con una fila por remito fiscal; validada contra pharma. Trae `Sucursal` (`EntregaReparto.Sucursal` -> `Sucursal.Nombre`) y `Deposito` (deposito mas frecuente de `EntregaRepartoDetalle.Deposito` -> `Deposito.Nombre`, NULL si la hoja no tiene detalle).
 - `HOJA_POR_NUMERO_SQL` tambien trae `NotaVenta` (`RemitoFacturacionFiscal.RemitoFacturacion` -> `RemitoFacturacion.NotaVenta` -> `NotaVenta.Numero`, con `CAST(... AS nvarchar(50))` porque en el DDL es `nvarchar(MAX)`).
+- `HOJA_POR_NUMERO_SQL` tambien trae `EquipoTrabajo` (`LEFT JOIN EquipoTrabajo eq ON eq.Oid = nv.Equipo` -> `eq.Nombre`); `buscar_hoja_por_oid` sigue reemplazando solo el `WHERE`.
 - `HOJAS_POR_REMITO_SQL`: hojas (`EntregaReparto`) a las que pertenece un remito fiscal por numero u OID, via la tabla intermedia `RemitoFacturacionFiscalRemitoFacturacionFiscals_EntregaRepartoEntregaRepartoes`; incluye `EstadoEntregaReparto` (3 = anulada, `ESTADO_HOJA_ANULADA`).
 - `normalizar_clave_remito(numero, oid)`: unica puerta de valores externos a `HOJAS_POR_REMITO_SQL`; acepta `^\d{4,6}-\d{4,10}$` o UUID y rechaza todo lo demas con `ErpApiQueryError`.
 - `buscar_hojas_por_remito(tenant, numero|oid)`: devuelve las hojas del remito (lista vacia si no pertenece a ninguna).
@@ -323,7 +325,7 @@ Tests de la exportacion a Excel (columnas, filtros, permisos, empresa, formulas 
 Importacion de una Hoja de Ruta consultando la API del ERP por numero de entrega reparto. Produce el mismo dict `parsed` que el PDF y CSV/Excel y delega la escritura en `_import_parsed_hoja`.
 
 - `ErpImportError`: `ValueError` con mensaje apto para el usuario (todo error del ERP o de validacion se traduce a esta clase).
-- `build_parsed_from_erp_rows(filas, nombre_empresa, numero)`: funcion pura; convierte las filas de `buscar_hoja_por_numero` al dict `parsed` (None a vacio, incluye `sucursal` y `deposito` de la hoja y `nota_venta` de cada remito, descarta filas sin `OidRemitoFiscal`, deduplica por ese OID, `remito_uid` como string UUID); falla si la hoja no existe o no tiene remitos.
+- `build_parsed_from_erp_rows(filas, nombre_empresa, numero)`: funcion pura; convierte las filas de `buscar_hoja_por_numero` al dict `parsed` (None a vacio, incluye `sucursal` y `deposito` de la hoja y `nota_venta` y `equipo_trabajo` de cada remito, descarta filas sin `OidRemitoFiscal`, deduplica por ese OID, `remito_uid` como string UUID); falla si la hoja no existe o no tiene remitos.
 - `consultar_erp(funcion, *args, contexto, **kwargs)`: ejecuta una consulta de `erp_queries` y traduce todo `ErpApi*Error` a `ErpImportError` legible (sin key ni SQL); reutilizada por `obtener_hoja_desde_erp` y por la recepcion automatica. Debe llamarse fuera de transacciones.
 - `resolver_tenant(empresa)`: devuelve `Empresa.erp_identifier`; si esta vacio levanta `ErpImportError` (nunca adivina otro tenant).
 - `obtener_hoja_desde_erp(empresa, numero)`: valida numero, resuelve tenant, consulta el ERP, arma `parsed` y ejecuta `_validate_parsed_hoja`; traduce `ErpApi*Error` a mensajes legibles sin exponer la key. Es lo que usa la previsualizacion.
@@ -343,6 +345,7 @@ Recepcion fisica de un remito cuya hoja no esta importada: lo resuelve contra el
 Servicio de importacion y parseo de PDF de Hoja de Ruta.
 
 - `RemitoData.nota_venta`: nota de venta opcional (solo del ERP). `_import_parsed_hoja` la guarda solo si viene con valor.
+- `RemitoData.equipo_trabajo`: equipo de trabajo opcional (solo del ERP); mismo criterio que `nota_venta`.
 - `_import_parsed_hoja(parsed, pdf_file, empresa, origen="archivo")`: crea/actualiza hoja y remitos y registra eventos (fuerza la hoja a ABIERTA: quien la llame debe rechazar antes hojas cerradas); con `pdf_file=None` (API del ERP) conserva el `archivo_pdf_original` existente; `origen` solo cambia el texto de los eventos.
 
 - `extract_text_from_pdf(...)`: obtiene texto plano del PDF.
@@ -432,6 +435,7 @@ Reglas y operaciones del Control de conformados (fisico vs digital). Reglas pura
 - `transportistas_de_empresa(...)`, `usuarios_que_marcaron(...)`: opciones de los selects de transporte de terceros y usuario.
 - `resumen_hoja_salida(hoja, user)`: remitos con salida marcada por el usuario (`salida_at`) y numeros que siguen sin salida (aviso de hoja incompleta).
 - `registrar_fecha_posible_entrega(remito, user, fecha)`: guarda la fecha y crea el evento `fecha_entrega` con `usuario: anterior -> nueva`; no hace nada si no cambia.
+- `registrar_fecha_entrega_real(remito, user, fecha)`: guarda la fecha real de entrega (admite None para vaciar) y crea el evento `fecha_entrega_real` con `usuario: anterior -> nueva`; no hace nada si no cambia; no toca recepcion ni alertas.
 - `q_transporte(grupo, prefijo="hoja_ruta__")`: con `prefijo=""` se aplica sobre HojaRuta (filtro Tipo de transporte del panel).
 - `GRUPO_TRANSPORTE`, `q_transporte(grupo)`, `TRANSPORTE_*`: categoria Propio/Terceros/Sin dato segun `HojaRuta.transporte_tipo` (anotacion y condicion SQL equivalentes).
 - `categoria_transporte(transporte_tipo)`: version Python de `GRUPO_TRANSPORTE` (terceros tiene prioridad; "Tercero" del PDF y "Transporte de Terceros" del ERP).
@@ -461,7 +465,7 @@ Completar datos del ERP en segundo plano (se inicia SOLO desde el admin —accio
 
 ## tracking/services/completar_erp.py
 
-Completa datos vacios de hojas ya importadas consultando el ERP (usado por el comando `completar_datos_erp`). Solo rellena `HojaRuta.sucursal`, `HojaRuta.deposito` y `Remito.nota_venta`; no pisa valores, no cambia estados, no crea/borra remitos ni toca recepcion/evidencias. Una transaccion por hoja, consultas al ERP fuera de ella.
+Completa datos vacios de hojas ya importadas consultando el ERP (usado por el comando `completar_datos_erp`). Solo rellena `HojaRuta.sucursal`, `HojaRuta.deposito`, `Remito.nota_venta` y `Remito.equipo_trabajo`; una hoja se reprocesa si algun remito tiene nota de venta o equipo vacio; no pisa valores, no cambia estados, no crea/borra remitos ni toca recepcion/evidencias. Una transaccion por hoja, consultas al ERP fuera de ella.
 
 - `hojas_a_completar(empresa, numero, desde_pk)`: hojas con sucursal/deposito vacios o algun remito sin NV (incluye anuladas y cerradas). Con `desde_pk` (tarea en segundo plano) devuelve solo pk mayores, ordenadas por pk, para que la tarea no repita hojas que el ERP tampoco tiene completas.
 - `completar_empresa(empresa, dry_run, limit, numero, pausa, desde_pk, resultado)`: recorre las hojas, consulta `buscar_hoja_por_numero` via `consultar_erp`, completa y audita (evento `importacion`); acumula en `ResultadoCompletar`. Corta si el ERP no esta disponible o falla la configuracion.
@@ -476,7 +480,7 @@ Comando delgado sobre `completar_erp`: `python manage.py completar_datos_erp [--
 
 Exportacion a Excel de remitos del Control de conformados (openpyxl, mismos estilos que `panel_exportar_excel`). Una sola consulta, sin limite de filas.
 
-- `exportar_remitos_excel(remitos, empresa, hoy, titulo, filtros_texto)`: genera el `.xlsx` (HDR, remito, cliente, subcliente, sucursal, deposito, tipo de transporte, transporte (empresa, solo terceros), chofer, vehiculo/flete, nota de venta, despacho, fecha limite, recepcion fisica fecha y usuario, estado digital, alerta, dias, observaciones); alerta coloreada; textos que parecen formulas se guardan como texto.
+- `exportar_remitos_excel(remitos, empresa, hoy, titulo, filtros_texto)`: genera el `.xlsx` (HDR, remito, cliente, subcliente, sucursal, deposito, tipo de transporte, transporte (empresa, solo terceros), chofer, vehiculo/flete, nota de venta, despacho, fecha limite, recepcion fisica fecha y usuario, estado digital, alerta, dias, observaciones, fecha real de entrega y, al final, equipo de trabajo); alerta coloreada; textos que parecen formulas se guardan como texto.
 - `_fila_excel(...)`, `_celda_segura(...)`: armado de la fila (reusa `armar_fila`) y escritura segura de celdas.
 
 ## tracking/services/torre_control.py
@@ -501,7 +505,7 @@ Vistas delgadas de Control de conformados (rutas bajo `/panel/control/`).
 - `control_salida_marcar(...)`: POST ETAPA 1, confirma la SALIDA (exige `fecha_posible_entrega`; no re-marca; redirige con el aviso de hoja incompleta).
 - `control_recepcion_marcar(...)`: POST ETAPA 2, confirma la RECEPCION del conformado (sin fecha; no re-marca). Ambas solo operan remitos visibles para el usuario (`_remito_visible`, via `_remito_para_marcar`).
 - `control_salida_revertir(...)`: POST solo jefatura, revierte la salida (motivo obligatorio).
-- `control_fecha_entrega(...)`: POST, edita la fecha posible de entrega (evento `fecha_entrega`; `next` validado).
+- `control_fecha_entrega(...)`: POST, edita la fecha posible (evento `fecha_entrega`) y/o la fecha real de entrega (evento `fecha_entrega_real`; no futura, admite vaciar); cada campo solo si viene en el POST; `next` validado.
 - `control_recepcion_revertir(...)`: POST, solo jefatura, revierte la recepcion (motivo obligatorio); ambas usan `_revertir`.
 - `/panel/control/recepcion/` es un `RedirectView` a la bandeja (ya no hay pantalla ni vista `control_recepcion`).
 
@@ -592,7 +596,7 @@ Define endpoints iniciales del modulo tracking.
 - `panel/control/`: bandeja Control de conformados (`views_control.control_conformados`).
 - `panel/control/recepcion/`: redirect a la bandeja (ruta retirada).
 - `panel/control/remitos/<id>/salida/` (`panel-control-salida`) y `.../revertir-salida/` (`panel-control-revertir-salida`): etapa 1 y su reversion.
-- `panel/control/escanear/` (`panel-control-escanear`) y `panel/control/remitos/<id>/fecha-entrega/` (`panel-control-fecha-entrega`): escaneo POST y edicion de la fecha posible de entrega.
+- `panel/control/escanear/` (`panel-control-escanear`) y `panel/control/remitos/<id>/fecha-entrega/` (`panel-control-fecha-entrega`): escaneo POST y edicion de las fechas posible y real de entrega.
 - `panel/control/remitos/<id>/recibir/` y `.../revertir/`: POST de marcar recibido / revertir (solo jefatura).
 - `panel/empresas/<empresa_slug>/hojas/<oid>/cerrar/`: confirmacion de cierre de hoja con identidad empresa + oid.
 - `panel/hojas/<oid>/cerrar/`: cierre legado de hoja; se conserva por compatibilidad y usa scope de empresas autorizadas.
@@ -656,6 +660,10 @@ Migracion fundacional multiempresa.
 - agrega empresa a hojas, remitos, evidencias, intentos, accesos publicos, eventos y perfiles.
 - asigna registros historicos a Pharmacenter como empresa inicial.
 - reemplaza unicidad global de `HojaRuta.oid` por unicidad compuesta `empresa + oid`.
+
+## tracking/migrations/0021_remito_equipo_trabajo.py
+
+Agrega `Remito.equipo_trabajo`.
 
 ## tracking/migrations/0015_remito_nota_venta.py
 

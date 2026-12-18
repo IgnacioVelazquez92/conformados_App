@@ -171,6 +171,7 @@ class Remito(models.Model):
     observacion = models.TextField(blank=True)
     fecha = models.DateField(null=True, blank=True)
     nota_venta = models.CharField(max_length=50, blank=True)
+    equipo_trabajo = models.CharField(max_length=100, blank=True, default="")
     estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.PENDIENTE)
     # Conformado FISICO: el remito original volvio al deposito. Independiente de la Evidencia (conformado digital).
     # La historia completa (marcas y reversiones) queda en EventoTrazabilidad; aca solo el estado vigente.
@@ -186,6 +187,8 @@ class Remito(models.Model):
     # Fecha que el operador estima/informa para la entrega al cliente; obligatoria al marcar la salida por escaneo.
     # Cada alta o cambio queda en EventoTrazabilidad (tipo FECHA_ENTREGA).
     fecha_posible_entrega = models.DateField(null=True, blank=True)
+    # Fecha en que realmente se entrego al cliente (carga manual); distinta de recepcion_fisica_* (vuelta del conformado).
+    fecha_entrega_real = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -280,6 +283,7 @@ class EventoTrazabilidad(models.Model):
         RECEPCION_FISICA = "recepcion_fisica", "Recepcion fisica"
         REVERSION_RECEPCION = "reversion_recepcion", "Reversion de recepcion fisica"
         FECHA_ENTREGA = "fecha_entrega", "Fecha posible de entrega"
+        FECHA_ENTREGA_REAL = "fecha_entrega_real", "Fecha real de entrega"
         SALIDA = "salida", "Salida"
         REVERSION_SALIDA = "reversion_salida", "Reversion de salida"
 

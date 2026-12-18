@@ -41,6 +41,7 @@ class RemitoData:
     observacion: str = ""
     fecha: str = ""
     nota_venta: str = ""
+    equipo_trabajo: str = ""
 
 
 MIN_REMITOS_POR_HOJA = int(os.getenv("IMPORT_MIN_REMITOS", "1"))
@@ -552,6 +553,9 @@ def _import_parsed_hoja(parsed: dict[str, Any], pdf_file: Any, empresa: Empresa,
         nota_venta = (getattr(remito_data, "nota_venta", "") or "").strip()[:50]
         if nota_venta:
             defaults["nota_venta"] = nota_venta
+        equipo_trabajo = (getattr(remito_data, "equipo_trabajo", "") or "").strip()[:100]
+        if equipo_trabajo:
+            defaults["equipo_trabajo"] = equipo_trabajo
         remito = Remito.objects.filter(hoja_ruta=hoja, remito_uid=remito_data.remito_uid).first()
         if remito is None:
             remito = Remito.objects.filter(hoja_ruta=hoja, numero=remito_data.numero).first()

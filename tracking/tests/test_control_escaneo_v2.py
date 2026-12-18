@@ -13,6 +13,7 @@ from tracking.services.control_conformados import (
     FiltrosControl,
     marcar_recepcion_fisica,
     marcar_salida,
+    registrar_fecha_entrega_real,
     registrar_fecha_posible_entrega,
     remitos_de_control,
     resumen_hoja_salida,
@@ -82,6 +83,40 @@ class AlcanceYFechaTests(BaseV2):
         self.assertEqual(detalles, ["dep: sin fecha → 20/12/2026", "jefe1: 20/12/2026 → 22/12/2026"])
         self.r1.refresh_from_db()
         self.assertEqual(self.r1.fecha_posible_entrega, date(2026, 12, 22))
+
+    def test_fecha_entrega_real_crea_evento_y_no_toca_recepcion(self):
+        self.assertTrue(registrar_fecha_entrega_real(remito=self.r1, user=self.dep, fecha=date(2026, 12, 10)))
+        self.assertFalse(registrar_fecha_entrega_real(remito=self.r1, user=self.dep, fecha=date(2026, 12, 10)))
+        self.assertTrue(registrar_fecha_entrega_real(remito=self.r1, user=self.jefe, fecha=None))
+        detalles = list(EventoTrazabilidad.objects.filter(remito=self.r1, tipo="fecha_entrega_real").order_by("pk").values_list("detalle", flat=True))
+        self.assertEqual(detalles, ["dep: sin fecha → 10/12/2026", "jefe1: 10/12/2026 → sin fecha"])
+        self.r1.refresh_from_db()
+        self.assertIsNone(self.r1.fecha_entrega_real)
+        self.assertIsNone(self.r1.recepcion_fisica_at)
+
+    def test_edicion_fecha_entrega_real_por_vista(self):
+        self.client.force_login(self.jefe)
+        url = f"/panel/control/remitos/{self.r1.id}/fecha-entrega/"
+        ayer = (date.today() - timedelta(days=1)).isoformat()
+        self.client.post(url, {"fecha_posible_entrega": "2026-12-21", "fecha_entrega_real": ayer})
+        self.r1.refresh_from_db()
+        self.assertEqual(self.r1.fecha_posible_entrega, date(2026, 12, 21))
+        self.assertEqual(self.r1.fecha_entrega_real.isoformat(), ayer)
+        # Futura: se rechaza y no cambia.
+        manana = (date.today() + timedelta(days=1)).isoformat()
+        self.client.post(url, {"fecha_posible_entrega": "2026-12-21", "fecha_entrega_real": manana})
+        self.r1.refresh_from_db()
+        self.assertEqual(self.r1.fecha_entrega_real.isoformat(), ayer)
+        # Solo la posible (sin el campo real) no vacia la real.
+        self.client.post(url, {"fecha_posible_entrega": "2026-12-22"})
+        self.r1.refresh_from_db()
+        self.assertEqual(self.r1.fecha_entrega_real.isoformat(), ayer)
+        # Vaciarla.
+        self.client.post(url, {"fecha_posible_entrega": "2026-12-22", "fecha_entrega_real": ""})
+        self.r1.refresh_from_db()
+        self.assertIsNone(self.r1.fecha_entrega_real)
+        self.assertEqual(EventoTrazabilidad.objects.filter(remito=self.r1, tipo="fecha_entrega_real").count(), 2)
+        self.assertIsNone(self.r1.recepcion_fisica_at)
 
     def test_edicion_por_vista_y_detalle_con_todos_los_datos(self):
         self.client.force_login(self.jefe)

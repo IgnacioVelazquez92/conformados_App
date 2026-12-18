@@ -1,6 +1,6 @@
 """Completa datos faltantes de hojas ya importadas consultando el ERP (comando `completar_datos_erp`).
 
-Solo rellena campos VACIOS: `HojaRuta.sucursal`, `HojaRuta.deposito` y `Remito.nota_venta`. Nunca pisa valores
+Solo rellena campos VACIOS: `HojaRuta.sucursal`, `HojaRuta.deposito`, `Remito.nota_venta` y `Remito.equipo_trabajo`. Nunca pisa valores
 cargados, no cambia el estado de la hoja, no crea ni borra remitos y no toca recepcion fisica ni evidencias.
 Las consultas al ERP se hacen fuera de la transaccion; cada hoja se actualiza en su propia transaccion.
 """
@@ -48,7 +48,7 @@ def hojas_a_completar(empresa: Empresa, numero: str = "", desde_pk: int | None =
     Con `desde_pk` (tarea en segundo plano) solo devuelve hojas con pk mayor, ordenadas por pk: asi la tarea no vuelve a
     procesar hojas que el ERP tampoco tiene completas.
     """
-    remito_sin_nv = Remito.objects.filter(hoja_ruta=OuterRef("pk"), nota_venta="")
+    remito_sin_nv = Remito.objects.filter(hoja_ruta=OuterRef("pk")).filter(Q(nota_venta="") | Q(equipo_trabajo=""))
     qs = HojaRuta.objects.filter(empresa=empresa).filter(Q(sucursal="") | Q(deposito="") | Exists(remito_sin_nv))
     if numero:
         qs = qs.filter(nro_entrega__iexact=numero)
@@ -57,8 +57,8 @@ def hojas_a_completar(empresa: Empresa, numero: str = "", desde_pk: int | None =
     return qs.order_by("fecha", "pk")
 
 
-def _calcular_cambios(hoja: HojaRuta, parsed: dict) -> tuple[dict, dict]:
-    """(campos de hoja a completar, {remito.pk: nota_venta}) solo para valores hoy vacios."""
+def _calcular_cambios(hoja: HojaRuta, parsed: dict) -> tuple[dict, dict, dict]:
+    """(campos de hoja, {remito.pk: nota_venta}, {remito.pk: equipo_trabajo}) solo para valores hoy vacios."""
     campos = {}
     for nombre in ("sucursal", "deposito"):
         nuevo = (parsed.get(nombre) or "").strip()
@@ -67,19 +67,31 @@ def _calcular_cambios(hoja: HojaRuta, parsed: dict) -> tuple[dict, dict]:
 
     por_uid = {}
     por_numero = {}
+    eq_uid = {}
+    eq_numero = {}
     for r in parsed["remitos"]:
         if r.nota_venta:
             por_uid[r.remito_uid.lower()] = r.nota_venta
             por_numero.setdefault(r.numero, r.nota_venta)
+        if r.equipo_trabajo:
+            eq_uid[r.remito_uid.lower()] = r.equipo_trabajo
+            eq_numero.setdefault(r.numero, r.equipo_trabajo)
     notas = {}
-    for remito in hoja.remitos.filter(nota_venta=""):
-        nv = por_uid.get((remito.remito_uid or "").lower()) or por_numero.get(remito.numero)
-        if nv:
-            notas[remito.pk] = nv[:50]
-    return campos, notas
+    equipos = {}
+    for remito in hoja.remitos.filter(Q(nota_venta="") | Q(equipo_trabajo="")):
+        uid = (remito.remito_uid or "").lower()
+        if not remito.nota_venta:
+            nv = por_uid.get(uid) or por_numero.get(remito.numero)
+            if nv:
+                notas[remito.pk] = nv[:50]
+        if not remito.equipo_trabajo:
+            eq = eq_uid.get(uid) or eq_numero.get(remito.numero)
+            if eq:
+                equipos[remito.pk] = eq[:100]
+    return campos, notas, equipos
 
 
-def _aplicar(hoja: HojaRuta, campos: dict, notas: dict) -> bool:
+def _aplicar(hoja: HojaRuta, campos: dict, notas: dict, equipos: dict | None = None) -> bool:
     """Aplica los cambios en una transaccion; vuelve a validar que sigan vacios. True si modifico algo."""
     with transaction.atomic():
         actualizada = False
@@ -94,6 +106,12 @@ def _aplicar(hoja: HojaRuta, campos: dict, notas: dict) -> bool:
         if cantidad_nv:
             actualizada = True
             detalle_partes.append(f"{cantidad_nv} notas de venta")
+        cantidad_eq = 0
+        for pk, eq in (equipos or {}).items():
+            cantidad_eq += Remito.objects.filter(pk=pk, hoja_ruta=hoja, equipo_trabajo="").update(equipo_trabajo=eq)
+        if cantidad_eq:
+            actualizada = True
+            detalle_partes.append(f"{cantidad_eq} equipos de trabajo")
         if actualizada:
             EventoTrazabilidad.objects.create(
                 hoja_ruta=hoja,
@@ -150,12 +168,12 @@ def completar_empresa(
             continue
         try:
             parsed = build_parsed_from_erp_rows(filas, nombre_empresa=empresa.name, numero=nro)
-            campos, notas = _calcular_cambios(hoja, parsed)
-            if not campos and not notas:
+            campos, notas, equipos = _calcular_cambios(hoja, parsed)
+            if not campos and not notas and not equipos:
                 resultado.sin_cambios += 1
             elif dry_run:
                 resultado.actualizadas += 1
-            elif _aplicar(hoja, campos, notas):
+            elif _aplicar(hoja, campos, notas, equipos):
                 resultado.actualizadas += 1
             else:
                 resultado.sin_cambios += 1

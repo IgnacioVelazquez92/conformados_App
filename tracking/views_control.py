@@ -41,10 +41,12 @@ from .services.control_conformados import (
     marcar_recepcion_fisica,
     marcar_salida,
     revertir_salida,
+    registrar_fecha_entrega_real,
     registrar_fecha_posible_entrega,
     remitos_de_control,
     resumen_hoja_salida,
     revertir_recepcion_fisica,
+    equipos_de_empresa,
     sucursales_de_empresa,
     transportistas_de_empresa,
     usuarios_que_marcaron,
@@ -178,6 +180,7 @@ def control_conformados(request: HttpRequest) -> HttpResponse:
         "transporte_choices": TRANSPORTE_FILTROS,
         "sucursales": sucursales_de_empresa(empresa),
         "transportistas": transportistas_de_empresa(empresa),
+        "equipos": equipos_de_empresa(empresa),
         "usuarios_escaneo": usuarios_que_marcaron(empresa) if ve_todos else [],
         "ve_todos": ve_todos,
         "escaneo": escaneo,
@@ -198,7 +201,7 @@ def _texto_filtros_bandeja(filtros: FiltrosControl) -> str:
     entrega = f"{filtros.entrega_desde or 'sin inicio'} a {filtros.entrega_hasta or 'sin fin'}"
     return (
         f"estado={fisico}; entrega proxima={'si' if filtros.entrega else 'no'}; digital={digital}; alerta={alerta}; sucursal={filtros.sucursal or 'Todas'}; tipo transporte={tipo}; "
-        f"transporte={filtros.transportista or 'Todos'}; cliente={filtros.cliente or '-'}; fecha posible entrega={entrega}; "
+        f"transporte={filtros.transportista or 'Todos'}; cliente={filtros.cliente or '-'}; equipo={filtros.equipo or 'Todos'}; fecha posible entrega={entrega}; "
         f"busqueda={filtros.q or '-'}"
     )
 
@@ -419,7 +422,7 @@ def _texto_ya_marcado(remito: Remito) -> str:
 @login_required
 @require_POST
 def control_fecha_entrega(request: HttpRequest, remito_id: int) -> HttpResponse:
-    """Edita la fecha posible de entrega de un remito; cada cambio deja EventoTrazabilidad (usuario: anterior -> nueva)."""
+    """Edita la fecha posible y/o la fecha real de entrega de un remito; cada cambio deja EventoTrazabilidad (usuario: anterior -> nueva)."""
     destino = _destino_seguro(request, BANDEJA_URL)
     if not can_recepcion_fisica(request.user):
         messages.error(request, "No tenes permisos para modificar la fecha posible de entrega.")
@@ -429,13 +432,29 @@ def control_fecha_entrega(request: HttpRequest, remito_id: int) -> HttpResponse:
     if remito is None:
         messages.error(request, "El remito no existe en la empresa activa.")
         return redirect(destino)
-    fecha = parse_date((request.POST.get("fecha_posible_entrega") or "").strip())
-    if fecha is None:
-        messages.error(request, "Indicá una fecha válida.")
-    elif registrar_fecha_posible_entrega(remito=remito, user=request.user, fecha=fecha):
-        messages.success(request, f"Fecha posible de entrega del remito {remito.numero} actualizada a {fecha:%d/%m/%Y}.")
-    else:
-        messages.info(request, "La fecha posible de entrega no cambió.")
+    # Cada fecha se procesa solo si viene en el POST (el form "Editar" manda ambas).
+    if "fecha_posible_entrega" in request.POST:
+        fecha = parse_date((request.POST.get("fecha_posible_entrega") or "").strip())
+        if fecha is None:
+            messages.error(request, "Indicá una fecha posible de entrega válida.")
+        elif registrar_fecha_posible_entrega(remito=remito, user=request.user, fecha=fecha):
+            messages.success(request, f"Fecha posible de entrega del remito {remito.numero} actualizada a {fecha:%d/%m/%Y}.")
+        else:
+            messages.info(request, "La fecha posible de entrega no cambió.")
+    if "fecha_entrega_real" in request.POST:
+        texto = (request.POST.get("fecha_entrega_real") or "").strip()
+        real = parse_date(texto) if texto else None
+        if texto and real is None:
+            messages.error(request, "Indicá una fecha real de entrega válida.")
+        elif real is not None and real > timezone.localdate():
+            messages.error(request, "La fecha real de entrega no puede ser futura.")
+        elif registrar_fecha_entrega_real(remito=remito, user=request.user, fecha=real):
+            messages.success(
+                request,
+                f"Fecha real de entrega del remito {remito.numero} " + (f"actualizada a {real:%d/%m/%Y}." if real else "vaciada."),
+            )
+        else:
+            messages.info(request, "La fecha real de entrega no cambió.")
     return redirect(destino)
 
 
