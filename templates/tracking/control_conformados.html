@@ -157,6 +157,13 @@
             </select>
         </div>
         <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="f-equipo">Equipo de trabajo</label>
+            <select id="f-equipo" name="equipo" class="form-select">
+                <option value="">Todos</option>
+                {% for e in equipos %}<option value="{{ e }}" {% if filtros.equipo == e %}selected{% endif %}>{{ e }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-lg-2">
             <label class="form-label small text-secondary mb-1" for="f-entrega-desde">Entrega posible desde</label>
             <input id="f-entrega-desde" name="entrega_desde" type="date" class="form-control" value="{{ filtros.entrega_desde|date:'Y-m-d' }}">
         </div>
@@ -222,6 +229,7 @@
                     <td class="text-nowrap">
                         {{ fila.remito.numero }}
                         <div class="text-secondary small">NV: {{ fila.remito.nota_venta|default:"-" }}</div>
+                        {% if fila.remito.equipo_trabajo %}<div class="text-secondary small">Equipo: {{ fila.remito.equipo_trabajo }}</div>{% endif %}
                     </td>
                     <td>
                         <div>{{ fila.remito.cliente }}</div>
@@ -252,14 +260,18 @@
                     <td class="d-none d-xxl-table-cell text-nowrap">{{ fila.fecha_limite|date:"d/m/Y"|default:"-" }}</td>
                     <td class="text-nowrap">
                         {{ fila.remito.fecha_posible_entrega|date:"d/m/Y"|default:"-" }}
+                        {% if fila.remito.fecha_entrega_real %}<div class="small text-success"><i class="bi bi-truck"></i> Entregado: {{ fila.remito.fecha_entrega_real|date:"d/m/Y" }}</div>{% endif %}
                         {% if fila.entrega.label %}<div><span class="badge {% if fila.entrega.nivel == 'vencida' %}text-bg-danger{% else %}text-bg-warning{% endif %}">{{ fila.entrega.label }}</span></div>{% endif %}
                         {% if puede_marcar %}
                         <details>
                             <summary class="small text-primary">Editar</summary>
-                            <form method="post" action="{% url 'panel-control-fecha-entrega' fila.remito.id %}" class="mt-1 d-flex gap-1">
+                            <form method="post" action="{% url 'panel-control-fecha-entrega' fila.remito.id %}" class="mt-1 d-flex flex-column gap-1">
                                 {% csrf_token %}
                                 <input type="hidden" name="next" value="{{ next_url }}">
+                                <label class="small text-secondary mb-0">Fecha posible de entrega</label>
                                 <input type="date" name="fecha_posible_entrega" class="form-control form-control-sm" value="{{ fila.remito.fecha_posible_entrega|date:'Y-m-d' }}" required>
+                                <label class="small text-secondary mb-0">Fecha real de entrega</label>
+                                <input type="date" name="fecha_entrega_real" class="form-control form-control-sm" max="{{ hoy|date:'Y-m-d' }}" value="{{ fila.remito.fecha_entrega_real|date:'Y-m-d' }}">
                                 <button type="submit" class="btn btn-sm btn-outline-primary">Guardar</button>
                             </form>
                         </details>

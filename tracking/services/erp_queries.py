@@ -53,7 +53,8 @@ SELECT
     rff.Observaciones       AS ObservacionesRemito,
     pd.Domicilio            AS Direccion,
     rff.FechaHora           AS FechaRemito,
-    CAST(nv.Numero AS nvarchar(50)) AS NotaVenta
+    CAST(nv.Numero AS nvarchar(50)) AS NotaVenta,
+    eq.Nombre               AS EquipoTrabajo
 FROM EntregaReparto er
 LEFT JOIN Personal chofer  ON chofer.Oid  = er.FletePropio
 LEFT JOIN Personal acomp   ON acomp.Oid   = er.Acompaniante
@@ -69,6 +70,7 @@ LEFT JOIN Persona cli          ON cli.Oid = rff.Cliente
 LEFT JOIN PersonaDomicilios pd ON pd.Oid  = rff.PersonaDomicilio
 LEFT JOIN RemitoFacturacion rf ON rf.Oid  = rff.RemitoFacturacion
 LEFT JOIN NotaVenta nv         ON nv.Oid  = rf.NotaVenta
+LEFT JOIN EquipoTrabajo eq     ON eq.Oid  = nv.Equipo
 WHERE er.GCRecord IS NULL
   AND er.Numero = '{numero}'
 ORDER BY rff.Numero

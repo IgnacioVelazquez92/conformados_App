@@ -38,8 +38,10 @@ HEADERS = [
     "Dias transcurridos",
     "Observacion del remito",
     "Observacion de la recepcion",
+    "Fecha real de entrega",
+    "Equipo de trabajo",
 ]
-WIDTHS = [16, 18, 32, 24, 16, 18, 22, 24, 20, 24, 16, 16, 18, 20, 20, 20, 16, 12, 36, 30]
+WIDTHS = [16, 18, 32, 24, 16, 18, 22, 24, 20, 24, 16, 16, 18, 20, 20, 20, 16, 12, 36, 30, 18, 24]
 HEADER_ROW = 5
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -86,6 +88,8 @@ def _fila_excel(remito: Remito, empresa: Empresa, hoy: date) -> list:
         fila["dias"],
         remito.observacion,
         remito.recepcion_fisica_obs,
+        remito.fecha_entrega_real,
+        remito.equipo_trabajo,
     ]
 
 
@@ -109,14 +113,14 @@ def exportar_remitos_excel(
 
     row = HEADER_ROW
     # Columnas con texto largo alineadas a la izquierda; el resto centradas.
-    izquierda = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 16, 19, 20}
+    izquierda = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 16, 19, 20, 22}
     for remito in remitos.iterator(chunk_size=2000):
         row += 1
         valores = _fila_excel(remito, empresa, hoy)
         for col, value in enumerate(valores, start=1):
             cell = _celda_segura(ws, row, col, value)
             cell.alignment = _LEFT if col in izquierda else _CENTER
-            if col in (12, 13):
+            if col in (12, 13, 21):
                 cell.number_format = "DD/MM/YYYY"
             elif col == 14:
                 cell.number_format = "DD/MM/YYYY HH:MM"

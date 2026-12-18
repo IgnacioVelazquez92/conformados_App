@@ -119,10 +119,10 @@ class CompletarErpTests(TestCase):
         self.assertIn("Hojas actualizadas: 1", salida)
 
     def test_idempotente(self):
-        correr()
+        correr(filas=erp_filas(EquipoTrabajo="Equipo Norte"))
         eventos = EventoTrazabilidad.objects.count()
         salida, m = correr()
-        self.assertEqual(m.call_count, 0)  # ya no hay nada vacio: ni siquiera consulta
+        self.assertEqual(m.call_count, 0)  # ya no hay nada vacio (incluido el equipo): ni siquiera consulta
         self.assertIn("Hojas procesadas: 0", salida)
         self.assertEqual(EventoTrazabilidad.objects.count(), eventos)
 

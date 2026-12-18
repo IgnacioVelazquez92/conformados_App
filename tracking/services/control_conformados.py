@@ -178,6 +178,7 @@ class FiltrosControl:
     # Solo bandeja:
     transportista: str = ""  # nombre del transporte de terceros (HojaRuta.transporte)
     cliente: str = ""  # texto contenido en el cliente del remito
+    equipo: str = ""  # equipo de trabajo (Remito.equipo_trabajo, igualdad exacta)
     usuario: int | None = None  # id del usuario que marco la salida (select para jefes)
     entrega_desde: date | None = None  # rango de fecha posible de entrega
     entrega_hasta: date | None = None
@@ -211,6 +212,7 @@ class FiltrosControl:
             transporte=transporte,
             transportista=(data.get("transportista") or "").strip()[:120],
             cliente=(data.get("cliente") or "").strip()[:120],
+            equipo=(data.get("equipo") or "").strip()[:100],
             usuario=_entero_o_none(data.get("usuario")),
             entrega_desde=parse_date((data.get("entrega_desde") or "").strip()),
             entrega_hasta=parse_date((data.get("entrega_hasta") or "").strip()),
@@ -394,6 +396,8 @@ def remitos_de_control(
         qs = qs.filter(hoja_ruta__transporte__iexact=filtros.transportista)
     if filtros.cliente:
         qs = qs.filter(cliente__icontains=filtros.cliente)
+    if filtros.equipo:
+        qs = qs.filter(equipo_trabajo=filtros.equipo)
     if filtros.usuario is not None:
         qs = qs.filter(Q(recepcion_fisica_por_id=filtros.usuario) | Q(salida_por_id=filtros.usuario))
     if filtros.entrega == ENTREGA_PROXIMA:
@@ -434,6 +438,17 @@ def sucursales_de_empresa(empresa: Empresa) -> list[str]:
         .values_list("sucursal", flat=True)
         .distinct()
         .order_by("sucursal")
+    )
+
+
+def equipos_de_empresa(empresa: Empresa) -> list[str]:
+    """Equipos de trabajo distintos cargados en los remitos de la empresa (para el filtro)."""
+    return list(
+        Remito.objects.filter(empresa=empresa)
+        .exclude(equipo_trabajo="")
+        .values_list("equipo_trabajo", flat=True)
+        .distinct()
+        .order_by("equipo_trabajo")
     )
 
 
@@ -543,6 +558,28 @@ def registrar_fecha_posible_entrega(*, remito: Remito, user: User, fecha: date |
         empresa=remito.empresa,
         remito=remito,
         tipo=EventoTrazabilidad.Tipo.FECHA_ENTREGA,
+        canal="interno",
+        detalle=f"{_quien(user)}: {_texto_fecha(anterior)} \u2192 {_texto_fecha(fecha)}",
+    )
+    return True
+
+
+@transaction.atomic
+def registrar_fecha_entrega_real(*, remito: Remito, user: User, fecha: date | None) -> bool:
+    """Guarda la fecha real de entrega (puede vaciarse) y deja EventoTrazabilidad "usuario: anterior -> nueva". False si no cambio.
+
+    No toca `recepcion_fisica_*` ni las alertas.
+    """
+    anterior = remito.fecha_entrega_real
+    if anterior == fecha:
+        return False
+    Remito.objects.filter(pk=remito.pk, empresa_id=remito.empresa_id).update(fecha_entrega_real=fecha)
+    remito.fecha_entrega_real = fecha
+    EventoTrazabilidad.objects.create(
+        hoja_ruta=remito.hoja_ruta,
+        empresa=remito.empresa,
+        remito=remito,
+        tipo=EventoTrazabilidad.Tipo.FECHA_ENTREGA_REAL,
         canal="interno",
         detalle=f"{_quien(user)}: {_texto_fecha(anterior)} \u2192 {_texto_fecha(fecha)}",
     )

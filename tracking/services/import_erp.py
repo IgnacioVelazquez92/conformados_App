@@ -96,6 +96,7 @@ def build_parsed_from_erp_rows(filas: list[dict[str, Any]], *, nombre_empresa: s
                 observacion=_texto(fila.get("ObservacionesRemito")),
                 fecha=_fecha_iso(fila.get("FechaRemito")),
                 nota_venta=_texto(fila.get("NotaVenta"))[:50],
+                equipo_trabajo=_texto(fila.get("EquipoTrabajo"))[:100],
             )
         )
 
